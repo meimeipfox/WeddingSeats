@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeddingSeats — Planner</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+</head>
+<body class="app-page">
+
+  <!-- APP NAV -->
+  <nav class="app-nav">
+    <a href="index.html" class="logo">WeddingSeats</a>
+    <div class="app-nav-tools">
+      <button class="tool-btn" onclick="openImportModal()">📥 Import CSV</button>
+      <button class="tool-btn accent" onclick="autoSeat()">⚡ Auto-Seat</button>
+      <button class="tool-btn" onclick="openShareModal()">🔗 Share</button>
+      <button class="tool-btn" onclick="printChart()">🖨️ Print</button>
+    </div>
+  </nav>
+
+  <!-- APP BODY -->
+  <div class="app-body">
+
+    <!-- LEFT: Guest List -->
+    <div class="panel-guests">
+      <div class="panel-header">
+        <h3>Guest List</h3>
+        <div class="panel-header-sub" id="guest-count-label">0 guests · 0 seated</div>
+      </div>
+      <div class="panel-search">
+        <input type="text" id="guest-search" placeholder="Search guests…" oninput="filterGuests(this.value)" />
+      </div>
+      <div class="guest-list" id="guest-list"></div>
+      <div class="panel-add">
+        <button onclick="openAddGuestModal()">+ Add Guest</button>
+      </div>
+    </div>
+
+    <!-- CENTRE: Floor Canvas -->
+    <div class="floor-canvas" id="floor-canvas">
+      <div class="floor-inner" id="floor-inner">
+        <!-- tables rendered here by JS -->
+        <div id="canvas-hint" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;opacity:0.4;">
+          <div style="font-size:2.5rem;margin-bottom:10px;">🪑</div>
+          <div style="font-family:'Cormorant Garamond',serif;font-size:1.3rem;color:#23395B;">Add tables to get started</div>
+          <div style="font-size:0.8rem;color:#5a6e8a;margin-top:4px;">Use "Add Table" on the right panel</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Table List -->
+    <div class="panel-tables">
+      <div class="panel-header">
+        <h3>Tables</h3>
+        <div class="panel-header-sub" id="table-count-label">0 tables</div>
+      </div>
+      <div class="table-list" id="table-list"></div>
+      <div class="panel-add-table">
+        <button class="add-table-btn" onclick="openAddTableModal()">+ Add Table</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- STATS BAR -->
+  <div class="stats-bar">
+    <div class="stat-item"><div class="stat-dot green"></div><span id="stat-seated">0 seated</span></div>
+    <div class="stat-item"><div class="stat-dot orange"></div><span id="stat-unseated">0 unseated</span></div>
+    <div class="stat-item"><div class="stat-dot"></div><span id="stat-tables">0 tables</span></div>
+    <div class="stat-item"><div class="stat-dot"></div><span id="stat-capacity">0 capacity</span></div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"></div>
+
+  <!-- MODAL: Add Guest -->
+  <div class="modal-overlay" id="modal-guest">
+    <div class="modal">
+      <h2>Add Guest</h2>
+      <p class="modal-sub">Add a guest to your seating plan.</p>
+      <div class="modal-row">
+        <div>
+          <label>First Name</label>
+          <input type="text" id="g-first" placeholder="Sarah" />
+        </div>
+        <div>
+          <label>Last Name</label>
+          <input type="text" id="g-last" placeholder="Miller" />
+        </div>
+      </div>
+      <div class="modal-row">
+        <div>
+          <label>Group / Family</label>
+          <input type="text" id="g-group" placeholder="e.g. Miller Family" />
+        </div>
+        <div>
+          <label>Side</label>
+          <select id="g-side">
+            <option value="">—</option>
+            <option value="Bride">Bride's side</option>
+            <option value="Groom">Groom's side</option>
+          </select>
+        </div>
+      </div>
+      <label>Dietary Requirements</label>
+      <div class="dietary-opts" id="dietary-opts">
+        <button class="diet-opt" onclick="toggleDiet(this,'Vegetarian')">🌿 Vegetarian</button>
+        <button class="diet-opt" onclick="toggleDiet(this,'Vegan')">🌱 Vegan</button>
+        <button class="diet-opt" onclick="toggleDiet(this,'Gluten-Free')">🌾 Gluten-Free</button>
+        <button class="diet-opt" onclick="toggleDiet(this,'Nut Allergy')">🥜 Nut Allergy</button>
+        <button class="diet-opt" onclick="toggleDiet(this,'Halal')">☪️ Halal</button>
+        <button class="diet-opt" onclick="toggleDiet(this,'Kosher')">✡️ Kosher</button>
+      </div>
+      <label>Notes (optional)</label>
+      <textarea id="g-notes" placeholder="e.g. Needs to be near the exit, or keep apart from Table 3…"></textarea>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-guest')">Cancel</button>
+        <button class="btn-primary" onclick="saveGuest()">Add Guest</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Add Table -->
+  <div class="modal-overlay" id="modal-table">
+    <div class="modal">
+      <h2>Add Table</h2>
+      <p class="modal-sub">Configure your table settings.</p>
+      <label>Table Name</label>
+      <input type="text" id="t-name" placeholder="e.g. Table 1 or Head Table" />
+      <div class="modal-row">
+        <div>
+          <label>Shape</label>
+          <select id="t-shape">
+            <option value="round">Round</option>
+            <option value="banquet">Banquet / Rectangle</option>
+          </select>
+        </div>
+        <div>
+          <label>Number of Seats</label>
+          <input type="number" id="t-seats" value="8" min="2" max="30" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-table')">Cancel</button>
+        <button class="btn-primary" onclick="saveTable()">Add Table</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Import CSV -->
+  <div class="modal-overlay" id="modal-import">
+    <div class="modal">
+      <h2>Import Guests</h2>
+      <p class="modal-sub">Paste CSV data or upload a file. Expected columns: <strong>First Name, Last Name, Group, Side, Dietary</strong> (all optional except first name).</p>
+      <label>Paste CSV</label>
+      <textarea id="import-csv" placeholder="First Name,Last Name,Group,Side,Dietary&#10;Sarah,Miller,Miller Family,Bride,Vegetarian&#10;James,Robinson,Robinson Family,Groom,&#10;Anna,Kim,Kim Family,Bride,Vegan" style="min-height:140px;font-size:0.75rem;font-family:monospace;"></textarea>
+      <label>Or upload a file</label>
+      <input type="file" id="import-file" accept=".csv" style="margin-bottom:14px;" onchange="loadCSVFile(this)" />
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-import')">Cancel</button>
+        <button class="btn-primary" onclick="importCSV()">Import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Share -->
+  <div class="modal-overlay" id="modal-share">
+    <div class="modal">
+      <h2>Share your plan</h2>
+      <p class="modal-sub">Your plan is saved in your browser. Copy the link below to share it — anyone with the link can view it.</p>
+      <label>Share link</label>
+      <input type="text" id="share-link" readonly onclick="this.select()" />
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-share')">Close</button>
+        <button class="btn-primary" onclick="copyShareLink()">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Seat Guest (click on a seat node) -->
+  <div class="modal-overlay" id="modal-seat">
+    <div class="modal">
+      <h2 id="seat-modal-title">Assign Seat</h2>
+      <p class="modal-sub" id="seat-modal-sub"></p>
+      <label>Select Guest</label>
+      <select id="seat-guest-select" style="margin-bottom:14px;"></select>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-seat')">Cancel</button>
+        <button class="btn-primary btn-cancel" style="background:#ff5f57;border:none;" id="seat-clear-btn" onclick="clearSeat()">Clear Seat</button>
+        <button class="btn-primary" onclick="assignSeat()">Assign</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

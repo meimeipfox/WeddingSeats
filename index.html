@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeddingSeats — Free Wedding Seating Chart Maker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo">WeddingSeats</a>
+      <a href="app.html" class="btn-primary nav-cta">Start Planning — Free</a>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-content">
+      <span class="eyebrow">Free · No account · Works on any device</span>
+      <h1>Your wedding seating chart,<br /><em>beautifully sorted.</em></h1>
+      <p class="hero-sub">Drag guests to tables, set seating rules, auto-assign the tricky ones — then print or share in seconds. No spreadsheet chaos required.</p>
+      <div class="hero-actions">
+        <a href="app.html" class="btn-primary btn-lg">Start your seating plan</a>
+        <a href="#how-it-works" class="btn-ghost btn-lg">See how it works</a>
+      </div>
+      <p class="hero-note">100% free. No credit card. No install.</p>
+    </div>
+    <div class="hero-visual">
+      <div class="app-preview">
+        <div class="preview-toolbar">
+          <div class="toolbar-dot red"></div>
+          <div class="toolbar-dot yellow"></div>
+          <div class="toolbar-dot green"></div>
+          <span class="toolbar-title">WeddingSeats</span>
+        </div>
+        <div class="preview-body">
+          <div class="preview-sidebar">
+            <div class="sidebar-label">Guest List</div>
+            <div class="guest-chip seated">Sarah M. ✓</div>
+            <div class="guest-chip seated">James R. ✓</div>
+            <div class="guest-chip">Anna K.</div>
+            <div class="guest-chip">Tom B.</div>
+            <div class="guest-chip dietary">Lisa P. 🌿</div>
+            <div class="guest-chip">David H.</div>
+            <div class="sidebar-label" style="margin-top:12px;">Unseated: 2</div>
+          </div>
+          <div class="preview-floor">
+            <div class="floor-table head-table">
+              <div class="table-label">Head Table</div>
+              <div class="seat-row">
+                <div class="seat filled">B</div>
+                <div class="seat filled">G</div>
+                <div class="seat filled">B</div>
+                <div class="seat filled">G</div>
+              </div>
+            </div>
+            <div class="floor-row">
+              <div class="floor-table round-table">
+                <div class="table-label">Table 1</div>
+                <div class="round-seats">
+                  <div class="seat filled" style="top:-18px;left:calc(50% - 10px)">S</div>
+                  <div class="seat filled" style="top:calc(50% - 10px);right:-18px">J</div>
+                  <div class="seat filled" style="bottom:-18px;left:calc(50% - 10px)">M</div>
+                  <div class="seat filled" style="top:calc(50% - 10px);left:-18px">K</div>
+                  <div class="seat filled" style="top:4px;right:4px">R</div>
+                  <div class="seat filled" style="bottom:4px;right:4px">T</div>
+                  <div class="seat empty" style="bottom:4px;left:4px"></div>
+                  <div class="seat empty" style="top:4px;left:4px"></div>
+                </div>
+              </div>
+              <div class="floor-table round-table">
+                <div class="table-label">Table 2</div>
+                <div class="round-seats">
+                  <div class="seat filled" style="top:-18px;left:calc(50% - 10px)">A</div>
+                  <div class="seat filled" style="top:calc(50% - 10px);right:-18px">P</div>
+                  <div class="seat empty" style="bottom:-18px;left:calc(50% - 10px)"></div>
+                  <div class="seat empty" style="top:calc(50% - 10px);left:-18px"></div>
+                  <div class="seat filled" style="top:4px;right:4px">D</div>
+                  <div class="seat filled" style="bottom:4px;right:4px">L</div>
+                  <div class="seat empty" style="bottom:4px;left:4px"></div>
+                  <div class="seat empty" style="top:4px;left:4px"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES STRIP -->
+  <section class="strip">
+    <div class="strip-inner">
+      <div class="strip-item">
+        <span class="strip-icon">🪑</span>
+        <span>Drag-and-drop seating</span>
+      </div>
+      <div class="strip-item">
+        <span class="strip-icon">📋</span>
+        <span>CSV import from any spreadsheet</span>
+      </div>
+      <div class="strip-item">
+        <span class="strip-icon">⚡</span>
+        <span>Auto-assign algorithm</span>
+      </div>
+      <div class="strip-item">
+        <span class="strip-icon">🤝</span>
+        <span>Live collaboration</span>
+      </div>
+      <div class="strip-item">
+        <span class="strip-icon">🖨️</span>
+        <span>Print-ready charts</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="section" id="how-it-works">
+    <div class="container">
+      <span class="eyebrow center">Simple by design</span>
+      <h2 class="section-title center">From guest list to chart<br /><em>in three steps</em></h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <div class="step-icon">📥</div>
+          <h3>Import your guests</h3>
+          <p>Paste names directly or upload a CSV from Excel, Google Sheets, or Numbers. Add dietary needs, RSVPs, and family groups in seconds.</p>
+        </div>
+        <div class="step-arrow">→</div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <div class="step-icon">🗺️</div>
+          <h3>Build your floor plan</h3>
+          <p>Add round tables, banquet tables, or a head table. Drag them around your custom-sized floor. Set how many seats each one holds.</p>
+        </div>
+        <div class="step-arrow">→</div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <div class="step-icon">✨</div>
+          <h3>Seat & share</h3>
+          <p>Drag guests to seats or hit Auto-Seat and let us handle it. Then print, download as PDF, or share a live link with your planner.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES GRID -->
+  <section class="section bg-sand">
+    <div class="container">
+      <span class="eyebrow center">Everything included, always free</span>
+      <h2 class="section-title center">Built for real weddings,<br /><em>not demo accounts</em></h2>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">🎯</div>
+          <h3>Seating rules</h3>
+          <p>Set "seat together" or "keep apart" rules for guests. Great for navigating family dynamics without the awkward manual sorting.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📱</div>
+          <h3>Works on any device</h3>
+          <p>Full drag-and-drop on desktop AND mobile. Add guests, move tables, and assign seats from your phone the night before.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🌿</div>
+          <h3>Dietary at a glance</h3>
+          <p>Dietary requirements are visible on every guest card and printed chart — no more cross-referencing spreadsheets on the day.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔄</div>
+          <h3>Auto-seating</h3>
+          <p>One click groups guests by family, then fills tables. Respects your seating rules and flags any conflicts automatically.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🖇️</div>
+          <h3>Live collaboration</h3>
+          <p>Share a link with your partner or planner. Changes sync in real-time — no emailing spreadsheets back and forth.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🖨️</div>
+          <h3>Beautiful print charts</h3>
+          <p>Export a print-ready PDF in A4–A0 sizes. Four chart styles including alphabetical, by-table, and escort card format.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VS SECTION -->
+  <section class="section">
+    <div class="container">
+      <span class="eyebrow center">Why WeddingSeats</span>
+      <h2 class="section-title center">Better than a spreadsheet.<br /><em>Better than the alternatives.</em></h2>
+      <div class="compare-table">
+        <div class="compare-header">
+          <div></div>
+          <div class="compare-col-label">Spreadsheet</div>
+          <div class="compare-col-label other">Other tools</div>
+          <div class="compare-col-label ours">WeddingSeats</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">Drag-and-drop seating</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell">✓</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">Works on mobile</div>
+          <div class="compare-cell">Partial</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">Seating rules (keep apart / together)</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">Dietary on printed chart</div>
+          <div class="compare-cell">Manual</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">Completely free</div>
+          <div class="compare-cell">✓</div>
+          <div class="compare-cell">Partial</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+        <div class="compare-row">
+          <div class="compare-feature">No account needed</div>
+          <div class="compare-cell">✓</div>
+          <div class="compare-cell">✗</div>
+          <div class="compare-cell ours">✓</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BANNER -->
+  <section class="cta-banner">
+    <div class="container center">
+      <h2>Ready to sort your seating?</h2>
+      <p>Free, no account, works on any device. Your guests will thank you.</p>
+      <a href="app.html" class="btn-primary btn-lg btn-light">Start your seating plan →</a>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="footer-inner">
+      <span class="logo">WeddingSeats</span>
+      <span class="footer-note">Free forever · Made with love</span>
+    </div>
+  </footer>
+
+</body>
+</html>
