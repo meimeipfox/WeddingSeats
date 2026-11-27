@@ -9,19 +9,26 @@ let state = {
   seats: {},      // { tableId_seatIndex: guestId }
   nextGuestId: 1,
   nextTableId: 1,
+  view: null,     // { x, y, zoom, bg } — canvas pan/zoom + page style
 };
+
+const DEFAULT_VIEW = { x: 0, y: 0, zoom: 1, bg: 'dots' };
 
 let draggedGuestId = null;
 let currentSeatContext = null; // { tableId, seatIndex }
 let selectedDiets = [];
+let selectedShape = 'round';
 
 // ---- INIT ----
 window.addEventListener('DOMContentLoaded', () => {
   loadState();
+  state.view = { ...DEFAULT_VIEW, ...(state.view || {}) };
   if (state.tables.length === 0 && state.guests.length === 0) {
     seedDemo();
   }
+  initCanvas();
   renderAll();
+  applyView();
 });
 
 function seedDemo() {
@@ -86,12 +93,67 @@ function addTable(data, x, y, save = true) {
     name: data.name,
     shape: data.shape,
     seats: parseInt(data.seats),
-    x: x || 150 + Math.random() * 400,
-    y: y || 150 + Math.random() * 300,
+    x: x,
+    y: y,
   };
+  if (x == null || y == null) {
+    // Drop new tables in the middle of what the user is currently looking at
+    const c = viewportCenterWorld();
+    const { w, h } = getTableLayout(table);
+    table.x = c.x - w / 2 + (Math.random() - 0.5) * 80;
+    table.y = c.y - h / 2 + (Math.random() - 0.5) * 80;
+  }
   state.tables.push(table);
   if (save) saveState();
   return table;
+}
+
+// ---- TABLE SHAPES ----
+const TABLE_SHAPES = [
+  { id: 'round',   label: 'Round' },
+  { id: 'square',  label: 'Square' },
+  { id: 'banquet', label: 'Rectangle' },
+];
+
+function shapeLabel(shape) {
+  const s = TABLE_SHAPES.find(s => s.id === shape);
+  return s ? s.label : shape;
+}
+
+// Small SVG pictogram of a table shape with its chairs
+function shapeIcon(shape, size = 40) {
+  const seat = (x, y) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.7" class="si-seat"/>`;
+  let body = '', seats = '';
+  if (shape === 'square') {
+    body = '<rect x="11" y="11" width="18" height="18" rx="2.5" class="si-table"/>';
+    [[16,5],[24,5],[35,16],[35,24],[24,35],[16,35],[5,24],[5,16]].forEach(([x,y]) => seats += seat(x, y));
+  } else if (shape === 'banquet') {
+    body = '<rect x="4" y="14.5" width="32" height="11" rx="2.5" class="si-table"/>';
+    [10,20,30].forEach(x => { seats += seat(x, 8.5) + seat(x, 31.5); });
+  } else {
+    body = '<circle cx="20" cy="20" r="9.5" class="si-table"/>';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI - Math.PI / 2;
+      seats += seat(20 + 15.5 * Math.cos(a), 20 + 15.5 * Math.sin(a));
+    }
+  }
+  return `<svg class="shape-icon" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">${seats}${body}</svg>`;
+}
+
+// Geometry of a table in world coordinates (wrap size + body box inside it)
+function getTableLayout(table) {
+  if (table.shape === 'square') {
+    const perSide = Math.ceil(table.seats / 4);
+    const s = Math.max(90, perSide * 32 + 16);
+    return { w: s + 40, h: s + 40, bodyW: s, bodyH: s, bodyX: 20, bodyY: 20 };
+  }
+  if (table.shape === 'banquet') {
+    const bw = Math.max(140, table.seats * 22), bh = 70;
+    return { w: bw + 40, h: bh + 60, bodyW: bw, bodyH: bh, bodyX: 20, bodyY: 30 };
+  }
+  // round: grow with seat count so chairs don't overlap
+  const s = Math.max(100, Math.round(2 * (table.seats * 4.5 - 18)));
+  return { w: s + 40, h: s + 40, bodyW: s, bodyH: s, bodyX: 20, bodyY: 20 };
 }
 
 function getTableSeatedCount(tableId) {
@@ -198,39 +260,25 @@ function renderFloor() {
 
 function renderTable(table) {
   const inner = document.getElementById('floor-inner');
-  const isRound = table.shape === 'round';
-  const size = isRound ? 100 : null;
-  const banquetW = isRound ? null : Math.max(140, table.seats * 22);
-  const banquetH = isRound ? null : 70;
+  const L = getTableLayout(table);
+  const isRound = table.shape !== 'square' && table.shape !== 'banquet';
 
   const wrap = document.createElement('div');
   wrap.className = 'table-on-floor';
   wrap.dataset.tableId = table.id;
   wrap.style.left = table.x + 'px';
   wrap.style.top = table.y + 'px';
-  if (isRound) {
-    wrap.style.width = (size + 40) + 'px';
-    wrap.style.height = (size + 40) + 'px';
-  } else {
-    wrap.style.width = (banquetW + 40) + 'px';
-    wrap.style.height = (banquetH + 60) + 'px';
-  }
+  wrap.style.width = L.w + 'px';
+  wrap.style.height = L.h + 'px';
 
   // Body
   const body = document.createElement('div');
-  body.className = 'table-body' + (isRound ? '' : ' banquet');
+  body.className = 'table-body' + (isRound ? '' : ' ' + table.shape);
   body.style.position = 'absolute';
-  if (isRound) {
-    body.style.width = size + 'px';
-    body.style.height = size + 'px';
-    body.style.left = '20px';
-    body.style.top = '20px';
-  } else {
-    body.style.width = banquetW + 'px';
-    body.style.height = banquetH + 'px';
-    body.style.left = '20px';
-    body.style.top = '30px';
-  }
+  body.style.width = L.bodyW + 'px';
+  body.style.height = L.bodyH + 'px';
+  body.style.left = L.bodyX + 'px';
+  body.style.top = L.bodyY + 'px';
   body.innerHTML = `
     <div class="table-name-label">${table.name}</div>
     <div class="table-count-label">${getTableSeatedCount(table.id)}/${table.seats}</div>
@@ -252,11 +300,12 @@ function renderTable(table) {
 
   // Seat nodes
   if (isRound) {
+    const size = L.bodyW;
     const ring = document.createElement('div');
     ring.className = 'table-seats-ring';
     ring.style.position = 'absolute';
-    ring.style.left = '20px';
-    ring.style.top = '20px';
+    ring.style.left = L.bodyX + 'px';
+    ring.style.top = L.bodyY + 'px';
     ring.style.width = size + 'px';
     ring.style.height = size + 'px';
     ring.style.pointerEvents = 'none';
@@ -269,8 +318,27 @@ function renderTable(table) {
       ring.appendChild(makeSeatNode(table.id, i, cx, cy, true));
     }
     wrap.appendChild(ring);
+  } else if (table.shape === 'square') {
+    // Square: seats clockwise around all four sides (top, right, bottom, left)
+    const s = L.bodyW, ox = L.bodyX, oy = L.bodyY, off = 18;
+    const n = table.seats, base = Math.floor(n / 4), extra = n % 4;
+    const counts = [base + (extra > 0), base + (extra > 2), base + (extra > 1), base];
+    const sides = [
+      t => [ox + s * t,       oy - off],
+      t => [ox + s + off,     oy + s * t],
+      t => [ox + s * (1 - t), oy + s + off],
+      t => [ox - off,         oy + s * (1 - t)],
+    ];
+    let idx = 0;
+    sides.forEach((pos, si) => {
+      for (let k = 0; k < counts[si]; k++) {
+        const [x, y] = pos((k + 0.5) / counts[si]);
+        wrap.appendChild(makeSeatNode(table.id, idx++, x, y, false));
+      }
+    });
   } else {
     // Banquet: seats above and below
+    const banquetW = L.bodyW, banquetH = L.bodyH;
     const half = Math.ceil(table.seats / 2);
     const rem = table.seats - half;
     const colW = banquetW / half;
@@ -345,36 +413,37 @@ function makeSeatNode(tableId, seatIndex, x, y, absolute) {
 }
 
 function makeTableDraggable(wrap, table) {
-  let startX, startY, origX, origY, dragging = false;
+  let start = null;
 
-  wrap.addEventListener('mousedown', e => {
+  wrap.addEventListener('pointerdown', e => {
+    // Space-drag / middle-click fall through to the canvas so they pan instead
+    if (e.button !== 0 || spaceHeld) return;
     if (e.target.closest('.table-ctrl-btn') || e.target.closest('.table-seat-node')) return;
-    dragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-    origX = table.x;
-    origY = table.y;
-    wrap.style.zIndex = 10;
     e.preventDefault();
+    e.stopPropagation();
+    wrap.setPointerCapture(e.pointerId);
+    start = { px: e.clientX, py: e.clientY, x: table.x, y: table.y };
+    wrap.classList.add('moving');
   });
 
-  document.addEventListener('mousemove', e => {
-    if (!dragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    table.x = Math.max(0, origX + dx);
-    table.y = Math.max(0, origY + dy);
+  wrap.addEventListener('pointermove', e => {
+    if (!start) return;
+    // Screen pixels → world units, so the table tracks the cursor at any zoom
+    const z = state.view.zoom;
+    table.x = start.x + (e.clientX - start.px) / z;
+    table.y = start.y + (e.clientY - start.py) / z;
     wrap.style.left = table.x + 'px';
     wrap.style.top = table.y + 'px';
   });
 
-  document.addEventListener('mouseup', () => {
-    if (!dragging) return;
-    dragging = false;
-    wrap.style.zIndex = '';
+  const end = () => {
+    if (!start) return;
+    start = null;
+    wrap.classList.remove('moving');
     saveState();
-    renderTableList();
-  });
+  };
+  wrap.addEventListener('pointerup', end);
+  wrap.addEventListener('pointercancel', end);
 }
 
 function assignToFirstSeat(tableId, guestId) {
@@ -439,8 +508,8 @@ function renderTableList() {
     const div = document.createElement('div');
     div.className = 'table-list-item';
     div.innerHTML = `
-      <div class="tli-name">${table.name}</div>
-      <div class="tli-info">${seated}/${table.seats} seats · ${table.shape}</div>
+      <div class="tli-name"><span class="tli-icon">${shapeIcon(table.shape, 18)}</span>${table.name}</div>
+      <div class="tli-info">${seated}/${table.seats} seats · ${shapeLabel(table.shape)}</div>
       <div class="tli-bar"><div class="tli-fill" style="width:${pct}%"></div></div>
     `;
     div.addEventListener('click', () => scrollToTable(table.id));
@@ -449,8 +518,238 @@ function renderTableList() {
 }
 
 function scrollToTable(tableId) {
+  const table = getTableById(tableId);
+  if (!table) return;
+  const canvas = document.getElementById('floor-canvas');
+  const { w, h } = getTableLayout(table);
+  const z = state.view.zoom;
+  animateViewTo({
+    x: canvas.clientWidth / 2 - (table.x + w / 2) * z,
+    y: canvas.clientHeight / 2 - (table.y + h / 2) * z,
+    zoom: z,
+  });
   const el = document.querySelector(`[data-table-id="${tableId}"]`);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (el) {
+    el.classList.remove('flash');
+    void el.offsetWidth; // restart animation
+    el.classList.add('flash');
+  }
+}
+
+// ============================================
+//   CANVAS — free-roam pan / zoom / page style
+// ============================================
+const GRID_SIZE = 28;
+const MIN_ZOOM = 0.2, MAX_ZOOM = 3;
+let spaceHeld = false;
+let viewSaveTimer = null;
+let viewAnim = null;
+
+const clampZoom = z => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+function applyView() {
+  const { x, y, zoom, bg } = state.view;
+  document.getElementById('floor-inner').style.transform =
+    `translate(${x}px, ${y}px) scale(${zoom})`;
+
+  // Background pattern moves & scales with the world (keep it from getting too dense)
+  const canvas = document.getElementById('floor-canvas');
+  let g = GRID_SIZE * zoom;
+  while (g < 14) g *= 2;
+  canvas.style.setProperty('--grid-size', g + 'px');
+  canvas.style.setProperty('--grid-x', x + 'px');
+  canvas.style.setProperty('--grid-y', y + 'px');
+  canvas.dataset.bg = bg;
+
+  document.getElementById('zoom-label').textContent = Math.round(zoom * 100) + '%';
+  document.querySelectorAll('.bg-opt').forEach(b => {
+    const on = b.dataset.bg === bg;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on);
+  });
+}
+
+function saveViewSoon() {
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(saveState, 300);
+}
+
+function stopViewAnim() {
+  if (viewAnim) cancelAnimationFrame(viewAnim);
+  viewAnim = null;
+}
+
+function panBy(dx, dy) {
+  state.view.x += dx;
+  state.view.y += dy;
+  applyView();
+  saveViewSoon();
+}
+
+// Zoom keeping the point under (clientX, clientY) fixed — like Figma
+function zoomAt(clientX, clientY, newZoom) {
+  const rect = document.getElementById('floor-canvas').getBoundingClientRect();
+  const px = clientX - rect.left, py = clientY - rect.top;
+  const v = state.view;
+  newZoom = clampZoom(newZoom);
+  const wx = (px - v.x) / v.zoom, wy = (py - v.y) / v.zoom;
+  v.zoom = newZoom;
+  v.x = px - wx * newZoom;
+  v.y = py - wy * newZoom;
+  applyView();
+  saveViewSoon();
+}
+
+function zoomBy(factor) {
+  stopViewAnim();
+  const rect = document.getElementById('floor-canvas').getBoundingClientRect();
+  zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, state.view.zoom * factor);
+}
+
+function resetZoom() {
+  zoomBy(1 / state.view.zoom);
+}
+
+function setCanvasBg(bg) {
+  state.view.bg = bg;
+  applyView();
+  saveState();
+}
+
+function viewportCenterWorld() {
+  const canvas = document.getElementById('floor-canvas');
+  const v = state.view || DEFAULT_VIEW;
+  if (!canvas) return { x: 400, y: 300 };
+  return {
+    x: (canvas.clientWidth / 2 - v.x) / v.zoom,
+    y: (canvas.clientHeight / 2 - v.y) / v.zoom,
+  };
+}
+
+function animateViewTo(target, duration = 320) {
+  stopViewAnim();
+  const from = { x: state.view.x, y: state.view.y, zoom: state.view.zoom };
+  const t0 = performance.now();
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const step = now => {
+    const t = Math.min(1, (now - t0) / duration), k = ease(t);
+    state.view.x = from.x + (target.x - from.x) * k;
+    state.view.y = from.y + (target.y - from.y) * k;
+    state.view.zoom = from.zoom + (target.zoom - from.zoom) * k;
+    applyView();
+    if (t < 1) viewAnim = requestAnimationFrame(step);
+    else { viewAnim = null; saveState(); }
+  };
+  viewAnim = requestAnimationFrame(step);
+}
+
+function fitToTables() {
+  const canvas = document.getElementById('floor-canvas');
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (!state.tables.length) { animateViewTo({ x: 0, y: 0, zoom: 1 }); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  state.tables.forEach(t => {
+    const { w, h } = getTableLayout(t);
+    minX = Math.min(minX, t.x); minY = Math.min(minY, t.y);
+    maxX = Math.max(maxX, t.x + w); maxY = Math.max(maxY, t.y + h);
+  });
+  const pad = 60;
+  const bw = maxX - minX, bh = maxY - minY;
+  const zoom = clampZoom(Math.min((W - pad * 2) / bw, (H - pad * 2) / bh, 1.5));
+  animateViewTo({
+    x: W / 2 - (minX + bw / 2) * zoom,
+    y: H / 2 - (minY + bh / 2) * zoom,
+    zoom,
+  });
+}
+
+function isTypingTarget(el) {
+  return el && el.closest && el.closest('input, textarea, select, [contenteditable="true"]');
+}
+
+function initCanvas() {
+  const canvas = document.getElementById('floor-canvas');
+
+  // --- Click-hold-drag to pan (mouse, pen, touch); two fingers to pinch-zoom ---
+  const pointers = new Map();
+  const mid = pts => ({
+    x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+    y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+  });
+  const dist = pts => pts.length < 2 ? 0 : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+
+  canvas.addEventListener('pointerdown', e => {
+    if (e.target.closest('.canvas-toolbar')) return;
+    const onTable = e.target.closest('.table-on-floor');
+    const wantPan = e.button === 1 || (e.button === 0 && (spaceHeld || !onTable));
+    if (!wantPan) return;
+    e.preventDefault();
+    stopViewAnim();
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.classList.add('panning');
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = [...pointers.values()];
+    const prevMid = mid(prev), prevDist = dist(prev);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const cur = [...pointers.values()];
+    const m = mid(cur);
+    if (cur.length >= 2 && prevDist > 0) {
+      zoomAt(m.x, m.y, state.view.zoom * dist(cur) / prevDist);
+    }
+    panBy(m.x - prevMid.x, m.y - prevMid.y);
+  });
+
+  const endPointer = e => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size === 0) canvas.classList.remove('panning');
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  // --- Trackpad: two-finger scroll pans, pinch (ctrl+wheel) zooms; ⌘/Ctrl+wheel zooms ---
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    stopViewAnim();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
+    let dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey) {
+      const d = Math.max(-40, Math.min(40, dy));
+      zoomAt(e.clientX, e.clientY, state.view.zoom * Math.exp(-d * 0.01));
+    } else {
+      if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+      panBy(-dx, -dy);
+    }
+  }, { passive: false });
+
+  // Safari trackpad pinch
+  let gestureZoom = 1;
+  canvas.addEventListener('gesturestart', e => { e.preventDefault(); gestureZoom = state.view.zoom; });
+  canvas.addEventListener('gesturechange', e => {
+    e.preventDefault();
+    zoomAt(e.clientX, e.clientY, gestureZoom * e.scale);
+  });
+
+  // --- Keyboard: hold Space to pan over anything, ⌘+/⌘−/⌘0 zoom, Shift+1 fit ---
+  document.addEventListener('keydown', e => {
+    if (isTypingTarget(e.target) || document.querySelector('.modal-overlay.open')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!spaceHeld) { spaceHeld = true; canvas.classList.add('space-pan'); }
+      return;
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomBy(1.2); }
+    else if (mod && e.key === '-') { e.preventDefault(); zoomBy(1 / 1.2); }
+    else if (mod && e.key === '0') { e.preventDefault(); resetZoom(); }
+    else if (e.shiftKey && e.code === 'Digit1') { e.preventDefault(); fitToTables(); }
+  });
+  const releaseSpace = () => { spaceHeld = false; canvas.classList.remove('space-pan'); };
+  document.addEventListener('keyup', e => { if (e.code === 'Space') releaseSpace(); });
+  window.addEventListener('blur', releaseSpace);
 }
 
 // ---- STATS ----
@@ -536,8 +835,17 @@ function toggleDiet(btn, label) {
 function openAddTableModal() {
   document.getElementById('t-name').value = 'Table ' + (state.tables.length + 1);
   document.getElementById('t-seats').value = 8;
-  document.getElementById('t-shape').value = 'round';
+  selectShape('round');
   openModal('modal-table');
+}
+
+function selectShape(shape) {
+  selectedShape = shape;
+  document.getElementById('shape-picker').innerHTML = TABLE_SHAPES.map(s => {
+    const on = s.id === selectedShape;
+    return `<button type="button" class="shape-opt${on ? ' selected' : ''}" role="radio" aria-checked="${on}"
+      onclick="selectShape('${s.id}')">${shapeIcon(s.id, 44)}<span>${s.label}</span></button>`;
+  }).join('');
 }
 
 function saveTable() {
@@ -545,7 +853,7 @@ function saveTable() {
   if (!name) { showToast('Please enter a table name.'); return; }
   addTable({
     name,
-    shape: document.getElementById('t-shape').value,
+    shape: selectedShape,
     seats: document.getElementById('t-seats').value,
   });
   closeModal('modal-table');
