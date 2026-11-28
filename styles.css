@@ -382,7 +382,17 @@ em { font-style: italic; color: var(--hydrangea); }
   line-height: 1;
   margin-bottom: 8px;
 }
-.step-icon { font-size: 1.8rem; margin-bottom: 12px; }
+.step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: rgba(191,216,210,0.45);   /* sea glass */
+  color: var(--navy);
+}
 .step h3 { margin-bottom: 10px; }
 .step p { font-size: 0.9rem; color: var(--text-soft); line-height: 1.65; }
 .step-arrow {
