@@ -52,6 +52,29 @@
         <div style="font-size:0.8rem;color:#5a6e8a;margin-top:4px;">Use "Add Table" on the right panel</div>
       </div>
 
+      <!-- Table panel: opens when you click a table -->
+      <div class="table-panel" id="table-panel" hidden>
+        <div class="tp-head">
+          <span class="tp-icon" id="tp-icon"></span>
+          <input type="text" class="tp-name" id="tp-name" aria-label="Table name"
+                 onchange="renameTable(this.value)" onkeydown="if(event.key==='Enter')this.blur()" />
+          <button class="tp-close" onclick="closeTablePanel()" aria-label="Close" title="Close (Esc)">✕</button>
+        </div>
+        <div class="tp-sub" id="tp-sub"></div>
+        <div class="tp-row">
+          <span>Seats</span>
+          <div class="tp-stepper">
+            <button onclick="stepSeats(-1)" aria-label="Remove a seat" title="Remove a seat (empty ones first)">−</button>
+            <span id="tp-seats">0</span>
+            <button onclick="stepSeats(1)" aria-label="Add a seat" title="Add a seat">+</button>
+          </div>
+        </div>
+        <button class="tp-btn" id="tp-edit" onclick="toggleEditSeats()">✎ Edit seats</button>
+        <div class="tp-hint" id="tp-hint" hidden>Click <b class="tp-hint-add">+</b> to add a seat right there, or <b class="tp-hint-rm">×</b> to remove one.</div>
+        <button class="tp-btn" id="tp-clear" onclick="clearTableGuests()">Clear all guests</button>
+        <button class="tp-btn danger" onclick="deleteTable(selectedTableId)">Delete table</button>
+      </div>
+
       <!-- Floating canvas toolbar: page style + zoom -->
       <div class="canvas-toolbar" id="canvas-toolbar">
         <div class="ct-group" role="radiogroup" aria-label="Page style">

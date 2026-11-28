@@ -23,6 +23,7 @@ let selectedShape = 'round';
 window.addEventListener('DOMContentLoaded', () => {
   loadState();
   state.view = { ...DEFAULT_VIEW, ...(state.view || {}) };
+  state.tables.forEach(normalizeTable);
   if (state.tables.length === 0 && state.guests.length === 0) {
     seedDemo();
   }
@@ -87,15 +88,49 @@ function getGuestTableSeat(guestId) {
 }
 
 // ---- TABLES ----
+const MAX_SEATS = 40;
+// Square & rectangle tables keep a seat count per side: [top, right, bottom, left].
+// Seat indices always run clockwise: top L→R, right T→B, bottom R→L, left B→T.
+const isSided = shape => shape === 'square' || shape === 'banquet';
+
+function defaultSideCounts(shape, n) {
+  if (shape === 'banquet') {
+    const half = Math.ceil(n / 2);
+    return [half, 0, n - half, 0];
+  }
+  const base = Math.floor(n / 4), extra = n % 4;
+  return [base + (extra > 0), base + (extra > 2), base + (extra > 1), base];
+}
+
+function normalizeTable(table) {
+  if (!isSided(table.shape)) { delete table.sideCounts; return; }
+  const sc = table.sideCounts;
+  if (Array.isArray(sc) && sc.length === 4 && sc.reduce((a, b) => a + b, 0) === table.seats) return;
+  if (table.shape === 'banquet' && !sc) {
+    // Older plans numbered a rectangle's bottom row left→right. Seats now run
+    // clockwise, so flip those keys to keep every guest in the same chair.
+    const half = Math.ceil(table.seats / 2), rem = table.seats - half;
+    const moved = {};
+    for (let i = 0; i < rem; i++) {
+      const k = table.id + '_' + (half + i);
+      if (state.seats[k]) moved[table.id + '_' + (half + rem - 1 - i)] = state.seats[k];
+      delete state.seats[k];
+    }
+    Object.assign(state.seats, moved);
+  }
+  table.sideCounts = defaultSideCounts(table.shape, table.seats);
+}
+
 function addTable(data, x, y, save = true) {
   const table = {
     id: 't' + state.nextTableId++,
     name: data.name,
     shape: data.shape,
-    seats: parseInt(data.seats),
+    seats: Math.min(MAX_SEATS, Math.max(1, parseInt(data.seats) || 8)),
     x: x,
     y: y,
   };
+  normalizeTable(table);
   if (x == null || y == null) {
     // Drop new tables in the middle of what the user is currently looking at
     const c = viewportCenterWorld();
@@ -142,18 +177,61 @@ function shapeIcon(shape, size = 40) {
 
 // Geometry of a table in world coordinates (wrap size + body box inside it)
 function getTableLayout(table) {
-  if (table.shape === 'square') {
-    const perSide = Math.ceil(table.seats / 4);
-    const s = Math.max(90, perSide * 32 + 16);
-    return { w: s + 40, h: s + 40, bodyW: s, bodyH: s, bodyX: 20, bodyY: 20 };
-  }
-  if (table.shape === 'banquet') {
-    const bw = Math.max(140, table.seats * 22), bh = 70;
-    return { w: bw + 40, h: bh + 60, bodyW: bw, bodyH: bh, bodyX: 20, bodyY: 30 };
+  const P = 20;
+  if (isSided(table.shape)) {
+    const [t, r, b, l] = table.sideCounts || defaultSideCounts(table.shape, table.seats);
+    let w, h;
+    if (table.shape === 'square') {
+      w = h = Math.max(90, Math.max(t, r, b, l) * 32 + 16);
+    } else {
+      w = Math.max(140, Math.max(t, b) * 44);
+      h = Math.max(70, Math.max(l, r) * 34 + 16);
+    }
+    return { w: w + P * 2, h: h + P * 2, bodyW: w, bodyH: h, bodyX: P, bodyY: P };
   }
   // round: grow with seat count so chairs don't overlap
   const s = Math.max(100, Math.round(2 * (table.seats * 4.5 - 18)));
-  return { w: s + 40, h: s + 40, bodyW: s, bodyH: s, bodyX: 20, bodyY: 20 };
+  return { w: s + P * 2, h: s + P * 2, bodyW: s, bodyH: s, bodyX: P, bodyY: P };
+}
+
+const SEAT_OFF = 18;   // seat centre distance outside the table edge
+const ADD_OFF = 40;    // "+" handle distance outside the table edge
+
+// Seat positions + "add seat here" handles, in the table wrap's coordinates
+function getSeatGeometry(table) {
+  const L = getTableLayout(table);
+  const seats = [], adds = [];
+
+  if (!isSided(table.shape)) {
+    const n = table.seats, R = L.bodyW / 2, cx = L.bodyX + R, cy = L.bodyY + R;
+    const at = (frac, rad) => {
+      const a = frac * 2 * Math.PI - Math.PI / 2;
+      return { x: cx + rad * Math.cos(a), y: cy + rad * Math.sin(a) };
+    };
+    for (let i = 0; i < n; i++) seats.push(at(i / n, R + SEAT_OFF));
+    // one handle in each gap; inserting at i+1 puts the new seat between i and i+1
+    for (let i = 0; i < n; i++) adds.push({ ...at((i + 0.5) / n, R + ADD_OFF), index: i + 1, side: null });
+    return { L, seats, adds };
+  }
+
+  const { bodyX: ox, bodyY: oy, bodyW: w, bodyH: h } = L;
+  const sidePos = [
+    (t, o) => ({ x: ox + w * t,       y: oy - o }),
+    (t, o) => ({ x: ox + w + o,       y: oy + h * t }),
+    (t, o) => ({ x: ox + w * (1 - t), y: oy + h + o }),
+    (t, o) => ({ x: ox - o,           y: oy + h * (1 - t) }),
+  ];
+  let start = 0;
+  table.sideCounts.forEach((c, si) => {
+    for (let k = 0; k < c; k++) seats.push(sidePos[si]((k + 0.5) / c, SEAT_OFF));
+    // handles before, between and after this side's seats (one in the middle if empty)
+    for (let k = 0; k <= c; k++) {
+      const t = c === 0 ? 0.5 : k / c;
+      adds.push({ ...sidePos[si](t, ADD_OFF), index: start + k, side: si });
+    }
+    start += c;
+  });
+  return { L, seats, adds };
 }
 
 function getTableSeatedCount(tableId) {
@@ -173,6 +251,84 @@ function getTableGuests(tableId) {
 
 function getTableById(id) {
   return state.tables.find(t => t.id === id);
+}
+
+// ---- SEAT EDITING ----
+function moveSeatKey(tableId, from, to) {
+  const a = tableId + '_' + from, b = tableId + '_' + to;
+  if (state.seats[a]) state.seats[b] = state.seats[a];
+  else delete state.seats[b];
+  delete state.seats[a];
+}
+
+function sideOfSeat(table, index) {
+  let acc = 0;
+  for (let si = 0; si < 4; si++) {
+    acc += table.sideCounts[si];
+    if (index < acc) return si;
+  }
+  return 3;
+}
+
+// Insert an empty seat at clockwise position `index` (on `side` for square/rectangle)
+function insertSeat(tableId, index, side) {
+  const table = getTableById(tableId);
+  if (!table) return;
+  if (table.seats >= MAX_SEATS) { showToast(`Max ${MAX_SEATS} seats per table.`); return; }
+  for (let j = table.seats - 1; j >= index; j--) moveSeatKey(table.id, j, j + 1);
+  table.seats++;
+  if (isSided(table.shape)) table.sideCounts[side]++;
+  saveState();
+  renderAll();
+}
+
+function removeSeat(tableId, index) {
+  const table = getTableById(tableId);
+  if (!table) return;
+  if (table.seats <= 1) { showToast('A table needs at least one seat.'); return; }
+  const gid = state.seats[tableId + '_' + index];
+  delete state.seats[tableId + '_' + index];
+  if (isSided(table.shape)) table.sideCounts[sideOfSeat(table, index)]--;
+  for (let j = index + 1; j < table.seats; j++) moveSeatKey(table.id, j, j - 1);
+  table.seats--;
+  saveState();
+  renderAll();
+  const guest = gid && state.guests.find(g => g.id === gid);
+  showToast(guest ? `Seat removed — ${getGuestName(guest)} is back on the guest list.` : 'Seat removed.');
+}
+
+// Stepper: add to the emptiest side that already has chairs; remove an empty seat first
+function stepSeats(delta) {
+  const table = getTableById(selectedTableId);
+  if (!table) return;
+  if (delta > 0) {
+    if (!isSided(table.shape)) { insertSeat(table.id, table.seats, null); return; }
+    const used = table.sideCounts.map((c, i) => i).filter(i => table.sideCounts[i] > 0);
+    const pool = used.length ? used : [0, 1, 2, 3];
+    const side = pool.reduce((best, i) => table.sideCounts[i] < table.sideCounts[best] ? i : best, pool[0]);
+    const end = table.sideCounts.slice(0, side + 1).reduce((a, b) => a + b, 0);
+    insertSeat(table.id, end, side);
+  } else {
+    let idx = table.seats - 1;
+    for (let j = table.seats - 1; j >= 0; j--) {
+      if (!state.seats[table.id + '_' + j]) { idx = j; break; }
+    }
+    removeSeat(table.id, idx);
+  }
+}
+
+function clearTableGuests(tableId = selectedTableId) {
+  const table = getTableById(tableId);
+  if (!table) return;
+  const n = getTableSeatedCount(tableId);
+  if (!n) { showToast(table.name + ' is already empty.'); return; }
+  if (!confirm(`Return ${n} guest${n !== 1 ? 's' : ''} at ${table.name} to the guest list?`)) return;
+  for (const key of Object.keys(state.seats)) {
+    if (key.startsWith(tableId + '_')) delete state.seats[key];
+  }
+  saveState();
+  renderAll();
+  showToast(`${n} guest${n !== 1 ? 's' : ''} unseated from ${table.name}.`);
 }
 
 // ---- RENDER ALL ----
@@ -226,6 +382,8 @@ function renderGuestList(filter = '') {
       draggedGuestId = guest.id;
       div.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', getGuestName(guest));
+      setGuestDragImage(e, guest);
     });
     div.addEventListener('dragend', () => {
       draggedGuestId = null;
@@ -234,6 +392,19 @@ function renderGuestList(filter = '') {
 
     list.appendChild(div);
   });
+}
+
+// A small name chip that trails below-right of the cursor, so the seat under
+// the pointer stays visible (instead of the whole guest card).
+function setGuestDragImage(e, guest) {
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.innerHTML = `<div class="drag-ghost-chip">
+    <span class="drag-ghost-av" style="background:${avatarColor(guest.id)}">${getGuestInitials(guest)}</span>
+    <span>${getGuestName(guest)}</span></div>`;
+  document.body.appendChild(ghost);
+  e.dataTransfer.setDragImage(ghost, 0, 0);
+  setTimeout(() => ghost.remove(), 0);
 }
 
 function filterGuests(val) {
@@ -247,6 +418,9 @@ function avatarColor(id) {
 }
 
 // ---- FLOOR RENDER ----
+let selectedTableId = null;
+let editingSeats = false;
+
 function renderFloor() {
   const inner = document.getElementById('floor-inner');
   const hint = document.getElementById('canvas-hint');
@@ -255,16 +429,19 @@ function renderFloor() {
   inner.querySelectorAll('.table-on-floor').forEach(el => el.remove());
   hint.style.display = state.tables.length === 0 ? 'block' : 'none';
 
+  if (selectedTableId && !getTableById(selectedTableId)) closeTablePanel();
   state.tables.forEach(table => renderTable(table));
+  renderTablePanel();
 }
 
 function renderTable(table) {
   const inner = document.getElementById('floor-inner');
-  const L = getTableLayout(table);
-  const isRound = table.shape !== 'square' && table.shape !== 'banquet';
+  const { L, seats, adds } = getSeatGeometry(table);
+  const isSelected = table.id === selectedTableId;
+  const isEditing = isSelected && editingSeats;
 
   const wrap = document.createElement('div');
-  wrap.className = 'table-on-floor';
+  wrap.className = 'table-on-floor' + (isSelected ? ' selected' : '') + (isEditing ? ' editing' : '');
   wrap.dataset.tableId = table.id;
   wrap.style.left = table.x + 'px';
   wrap.style.top = table.y + 'px';
@@ -273,7 +450,7 @@ function renderTable(table) {
 
   // Body
   const body = document.createElement('div');
-  body.className = 'table-body' + (isRound ? '' : ' ' + table.shape);
+  body.className = 'table-body' + (isSided(table.shape) ? ' ' + table.shape : '');
   body.style.position = 'absolute';
   body.style.width = L.bodyW + 'px';
   body.style.height = L.bodyH + 'px';
@@ -298,60 +475,35 @@ function renderTable(table) {
 
   wrap.appendChild(body);
 
-  // Seat nodes
-  if (isRound) {
-    const size = L.bodyW;
-    const ring = document.createElement('div');
-    ring.className = 'table-seats-ring';
-    ring.style.position = 'absolute';
-    ring.style.left = L.bodyX + 'px';
-    ring.style.top = L.bodyY + 'px';
-    ring.style.width = size + 'px';
-    ring.style.height = size + 'px';
-    ring.style.pointerEvents = 'none';
-
-    for (let i = 0; i < table.seats; i++) {
-      const angle = (i / table.seats) * 2 * Math.PI - Math.PI / 2;
-      const r = size / 2 + 18;
-      const cx = size / 2 + r * Math.cos(angle);
-      const cy = size / 2 + r * Math.sin(angle);
-      ring.appendChild(makeSeatNode(table.id, i, cx, cy, true));
+  // Seats
+  seats.forEach((p, i) => {
+    wrap.appendChild(makeSeatNode(table.id, i, p.x, p.y));
+    if (isEditing) {
+      const rm = document.createElement('button');
+      rm.className = 'seat-remove';
+      rm.style.left = (p.x + 10) + 'px';
+      rm.style.top = (p.y - 10) + 'px';
+      rm.title = 'Remove this seat';
+      rm.setAttribute('aria-label', 'Remove seat ' + (i + 1));
+      rm.textContent = '×';
+      rm.addEventListener('click', e => { e.stopPropagation(); removeSeat(table.id, i); });
+      wrap.appendChild(rm);
     }
-    wrap.appendChild(ring);
-  } else if (table.shape === 'square') {
-    // Square: seats clockwise around all four sides (top, right, bottom, left)
-    const s = L.bodyW, ox = L.bodyX, oy = L.bodyY, off = 18;
-    const n = table.seats, base = Math.floor(n / 4), extra = n % 4;
-    const counts = [base + (extra > 0), base + (extra > 2), base + (extra > 1), base];
-    const sides = [
-      t => [ox + s * t,       oy - off],
-      t => [ox + s + off,     oy + s * t],
-      t => [ox + s * (1 - t), oy + s + off],
-      t => [ox - off,         oy + s * (1 - t)],
-    ];
-    let idx = 0;
-    sides.forEach((pos, si) => {
-      for (let k = 0; k < counts[si]; k++) {
-        const [x, y] = pos((k + 0.5) / counts[si]);
-        wrap.appendChild(makeSeatNode(table.id, idx++, x, y, false));
-      }
+  });
+
+  // "+" handles: add a seat exactly there
+  if (isEditing) {
+    adds.forEach(a => {
+      const add = document.createElement('button');
+      add.className = 'seat-add';
+      add.style.left = a.x + 'px';
+      add.style.top = a.y + 'px';
+      add.title = 'Add a seat here';
+      add.setAttribute('aria-label', 'Add a seat here');
+      add.textContent = '+';
+      add.addEventListener('click', e => { e.stopPropagation(); insertSeat(table.id, a.index, a.side); });
+      wrap.appendChild(add);
     });
-  } else {
-    // Banquet: seats above and below
-    const banquetW = L.bodyW, banquetH = L.bodyH;
-    const half = Math.ceil(table.seats / 2);
-    const rem = table.seats - half;
-    const colW = banquetW / half;
-
-    for (let i = 0; i < half; i++) {
-      const node = makeSeatNode(table.id, i, 20 + colW * i + colW / 2, 10, false);
-      wrap.appendChild(node);
-    }
-    for (let i = 0; i < rem; i++) {
-      const colW2 = banquetW / rem;
-      const node = makeSeatNode(table.id, half + i, 20 + colW2 * i + colW2 / 2, banquetH + 50, false);
-      wrap.appendChild(node);
-    }
   }
 
   // Controls
@@ -362,25 +514,17 @@ function renderTable(table) {
   `;
   wrap.appendChild(ctrls);
 
-  // Drag table to move
+  // Drag table to move; click (no drag) to open its panel
   makeTableDraggable(wrap, table);
 
   inner.appendChild(wrap);
 }
 
-function makeSeatNode(tableId, seatIndex, x, y, absolute) {
+function makeSeatNode(tableId, seatIndex, x, y) {
   const node = document.createElement('div');
   node.className = 'table-seat-node';
-  if (absolute) {
-    node.style.left = x + 'px';
-    node.style.top = y + 'px';
-  } else {
-    node.style.position = 'absolute';
-    node.style.left = x + 'px';
-    node.style.top = y + 'px';
-    node.style.transform = 'translate(-50%, -50%)';
-  }
-  node.style.pointerEvents = 'all';
+  node.style.left = x + 'px';
+  node.style.top = y + 'px';
 
   const key = tableId + '_' + seatIndex;
   const guestId = state.seats[key];
@@ -395,15 +539,14 @@ function makeSeatNode(tableId, seatIndex, x, y, absolute) {
     node.title = 'Empty seat — click to assign';
   }
 
+  // Only empty seats accept a dropped guest
   node.addEventListener('dragover', e => {
-    if (draggedGuestId) { e.preventDefault(); node.style.background = '#8FAFD1'; }
+    if (draggedGuestId && !guest) { e.preventDefault(); node.classList.add('drop-target'); }
   });
-  node.addEventListener('dragleave', () => {
-    if (!guest) node.style.background = '';
-  });
+  node.addEventListener('dragleave', () => node.classList.remove('drop-target'));
   node.addEventListener('drop', e => {
     e.preventDefault();
-    node.style.background = '';
+    node.classList.remove('drop-target');
     if (!draggedGuestId) return;
     assignGuestToSeat(tableId, seatIndex, draggedGuestId);
   });
@@ -418,32 +561,110 @@ function makeTableDraggable(wrap, table) {
   wrap.addEventListener('pointerdown', e => {
     // Space-drag / middle-click fall through to the canvas so they pan instead
     if (e.button !== 0 || spaceHeld) return;
-    if (e.target.closest('.table-ctrl-btn') || e.target.closest('.table-seat-node')) return;
+    if (e.target.closest('.table-ctrl-btn, .table-seat-node, .seat-add, .seat-remove')) return;
     e.preventDefault();
     e.stopPropagation();
     wrap.setPointerCapture(e.pointerId);
-    start = { px: e.clientX, py: e.clientY, x: table.x, y: table.y };
+    start = { px: e.clientX, py: e.clientY, x: table.x, y: table.y, moved: false };
     wrap.classList.add('moving');
   });
 
   wrap.addEventListener('pointermove', e => {
     if (!start) return;
+    const dx = e.clientX - start.px, dy = e.clientY - start.py;
+    if (!start.moved && Math.hypot(dx, dy) < 4) return;
+    start.moved = true;
     // Screen pixels → world units, so the table tracks the cursor at any zoom
     const z = state.view.zoom;
-    table.x = start.x + (e.clientX - start.px) / z;
-    table.y = start.y + (e.clientY - start.py) / z;
+    table.x = start.x + dx / z;
+    table.y = start.y + dy / z;
     wrap.style.left = table.x + 'px';
     wrap.style.top = table.y + 'px';
+    if (table.id === selectedTableId) positionTablePanel();
   });
 
-  const end = () => {
+  const end = e => {
     if (!start) return;
+    const wasClick = !start.moved && e.type === 'pointerup';
     start = null;
     wrap.classList.remove('moving');
-    saveState();
+    if (wasClick) selectTable(table.id);
+    else saveState();
   };
   wrap.addEventListener('pointerup', end);
   wrap.addEventListener('pointercancel', end);
+}
+
+// ---- TABLE PANEL (click a table) ----
+function selectTable(tableId) {
+  if (selectedTableId !== tableId) editingSeats = false;
+  selectedTableId = tableId;
+  renderFloor();
+}
+
+function closeTablePanel() {
+  if (!selectedTableId) return;
+  selectedTableId = null;
+  editingSeats = false;
+  document.querySelectorAll('.table-on-floor.selected').forEach(el => el.classList.remove('selected', 'editing'));
+  // re-render to drop the edit handles
+  if (document.getElementById('floor-inner')) renderFloor();
+}
+
+function toggleEditSeats() {
+  editingSeats = !editingSeats;
+  renderFloor();
+}
+
+function renameTable(name) {
+  const table = getTableById(selectedTableId);
+  name = name.trim();
+  if (!table || !name) { renderTablePanel(); return; }
+  table.name = name;
+  saveState();
+  renderFloor();
+  renderTableList();
+}
+
+function renderTablePanel() {
+  const panel = document.getElementById('table-panel');
+  const table = selectedTableId && getTableById(selectedTableId);
+  if (!table) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const seated = getTableSeatedCount(table.id);
+  document.getElementById('tp-icon').innerHTML = shapeIcon(table.shape, 22);
+  const nameInput = document.getElementById('tp-name');
+  if (document.activeElement !== nameInput) nameInput.value = table.name;
+  document.getElementById('tp-sub').textContent = `${shapeLabel(table.shape)} · ${seated}/${table.seats} seated`;
+  document.getElementById('tp-seats').textContent = table.seats;
+  const edit = document.getElementById('tp-edit');
+  edit.classList.toggle('active', editingSeats);
+  edit.setAttribute('aria-pressed', editingSeats);
+  edit.textContent = editingSeats ? '✓ Done editing seats' : '✎ Edit seats';
+  document.getElementById('tp-hint').hidden = !editingSeats;
+  const clear = document.getElementById('tp-clear');
+  clear.disabled = seated === 0;
+  clear.textContent = seated ? `Clear all guests (${seated})` : 'Clear all guests';
+  positionTablePanel();
+}
+
+// Keep the panel beside its table in screen space as you pan/zoom/drag
+function positionTablePanel() {
+  const panel = document.getElementById('table-panel');
+  const table = selectedTableId && getTableById(selectedTableId);
+  if (!panel || panel.hidden || !table) return;
+  const canvas = document.getElementById('floor-canvas');
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const { w } = getTableLayout(table);
+  const v = state.view, gap = 34 * v.zoom + 12; // clear the seats and "+" handles
+  let x = v.x + (table.x + w) * v.zoom + gap;
+  if (x + pw > W - 8) x = v.x + table.x * v.zoom - pw - gap;
+  let y = v.y + table.y * v.zoom;
+  x = Math.max(8, Math.min(W - pw - 8, x));
+  y = Math.max(8, Math.min(H - ph - 8, y));
+  panel.style.left = x + 'px';
+  panel.style.top = y + 'px';
 }
 
 function assignToFirstSeat(tableId, guestId) {
@@ -491,6 +712,7 @@ function deleteTable(tableId) {
     if (key.startsWith(tableId + '_')) delete state.seats[key];
   }
   state.tables = state.tables.filter(t => t.id !== tableId);
+  if (selectedTableId === tableId) { selectedTableId = null; editingSeats = false; }
   saveState();
   renderAll();
   showToast('Table removed.');
@@ -562,6 +784,7 @@ function applyView() {
   canvas.dataset.bg = bg;
 
   document.getElementById('zoom-label').textContent = Math.round(zoom * 100) + '%';
+  positionTablePanel();
   document.querySelectorAll('.bg-opt').forEach(b => {
     const on = b.dataset.bg === bg;
     b.classList.toggle('active', on);
@@ -672,6 +895,7 @@ function initCanvas() {
 
   // --- Click-hold-drag to pan (mouse, pen, touch); two fingers to pinch-zoom ---
   const pointers = new Map();
+  let panTravel = 0;
   const mid = pts => ({
     x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
     y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
@@ -679,12 +903,13 @@ function initCanvas() {
   const dist = pts => pts.length < 2 ? 0 : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
 
   canvas.addEventListener('pointerdown', e => {
-    if (e.target.closest('.canvas-toolbar')) return;
+    if (e.target.closest('.canvas-toolbar, .table-panel')) return;
     const onTable = e.target.closest('.table-on-floor');
     const wantPan = e.button === 1 || (e.button === 0 && (spaceHeld || !onTable));
     if (!wantPan) return;
     e.preventDefault();
     stopViewAnim();
+    if (pointers.size === 0) panTravel = 0;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.classList.add('panning');
@@ -700,12 +925,17 @@ function initCanvas() {
     if (cur.length >= 2 && prevDist > 0) {
       zoomAt(m.x, m.y, state.view.zoom * dist(cur) / prevDist);
     }
+    panTravel += Math.hypot(m.x - prevMid.x, m.y - prevMid.y);
     panBy(m.x - prevMid.x, m.y - prevMid.y);
   });
 
   const endPointer = e => {
     if (!pointers.delete(e.pointerId)) return;
-    if (pointers.size === 0) canvas.classList.remove('panning');
+    if (pointers.size === 0) {
+      canvas.classList.remove('panning');
+      // a plain click on empty floor (no drag) deselects the table
+      if (e.type === 'pointerup' && panTravel < 4 && !spaceHeld) closeTablePanel();
+    }
   };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
@@ -983,7 +1213,10 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+    const open = document.querySelectorAll('.modal-overlay.open');
+    if (open.length) open.forEach(m => m.classList.remove('open'));
+    else if (editingSeats) toggleEditSeats();
+    else closeTablePanel();
   }
 });
 
