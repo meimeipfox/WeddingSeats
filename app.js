@@ -24,25 +24,27 @@ window.addEventListener('DOMContentLoaded', () => {
   loadState();
   state.view = { ...DEFAULT_VIEW, ...(state.view || {}) };
   state.tables.forEach(normalizeTable);
+  initCouple();
   state.guests.forEach(g => { g.side = normalizeSide(g.side); g.relation = normalizeRelation(g.relation); });
   if (state.tables.length === 0 && state.guests.length === 0) {
     seedDemo();
   }
   initCanvas();
+  applyCoupleColors();
   renderAll();
   applyView();
 });
 
 function seedDemo() {
   const demoGuests = [
-    { first: 'Sarah', last: 'Miller', group: 'Miller Family', side: 'Bride', relation: 'Family', dietary: ['Vegetarian'], notes: '' },
-    { first: 'James', last: 'Robinson', group: 'Robinson Family', side: 'Groom', relation: 'Family', dietary: [], notes: '' },
-    { first: 'Anna', last: 'Kim', group: 'Kim Family', side: 'Bride', relation: 'Friend', dietary: ['Vegan'], notes: '' },
-    { first: 'Tom', last: 'Baker', group: 'Baker Family', side: 'Groom', dietary: [], notes: '' },
-    { first: 'Lisa', last: 'Park', group: 'Kim Family', side: 'Bride', dietary: ['Gluten-Free'], notes: '' },
-    { first: 'David', last: 'Harper', group: 'Harper Family', side: 'Groom', dietary: [], notes: '' },
+    { first: 'Sarah', last: 'Miller', group: 'Miller Family', side: 'A', relation: 'Family', dietary: ['Vegetarian'], notes: '' },
+    { first: 'James', last: 'Robinson', group: 'Robinson Family', side: 'B', relation: 'Family', dietary: [], notes: '' },
+    { first: 'Anna', last: 'Kim', group: 'Kim Family', side: 'A', relation: 'Friend', dietary: ['Vegan'], notes: '' },
+    { first: 'Tom', last: 'Baker', group: 'Baker Family', side: 'B', dietary: [], notes: '' },
+    { first: 'Lisa', last: 'Park', group: 'Kim Family', side: 'A', dietary: ['Gluten-Free'], notes: '' },
+    { first: 'David', last: 'Harper', group: 'Harper Family', side: 'B', dietary: [], notes: '' },
     { first: 'Emma', last: 'Wilson', group: 'Wilson Family', side: 'Both', relation: 'Friend', dietary: [], notes: '' },
-    { first: 'Noah', last: 'Taylor', group: 'Taylor Family', side: 'Groom', dietary: ['Nut Allergy'], notes: '' },
+    { first: 'Noah', last: 'Taylor', group: 'Taylor Family', side: 'B', dietary: ['Nut Allergy'], notes: '' },
   ];
   demoGuests.forEach(g => addGuest(g, false));
 
@@ -70,20 +72,97 @@ function addGuest(data, save = true) {
   return guest;
 }
 
-// ---- SIDE & RELATIONSHIP ----
+// ---- THE COUPLE & GUEST SIDES ----
+// Sides are stored neutrally as 'A' / 'B' / 'Both' / '' so they work for any couple
+// (two brides, two grooms, a bride and a groom, nonbinary partners, no titles at all).
+// What each side is *called* and its colour come from state.couple and can change anytime.
 const SIDES = [
-  { id: 'Bride', label: 'Bride', cls: 'bride' },
-  { id: 'Groom', label: 'Groom', cls: 'groom' },
-  { id: 'Both',  label: 'Both',  cls: 'both'  },
-  { id: '',      label: 'Not set', cls: 'none' },
+  { id: 'A',    cls: 'a'    },
+  { id: 'B',    cls: 'b'    },
+  { id: 'Both', cls: 'both' },
+  { id: '',     cls: 'none' },
 ];
 const RELATIONS = ['Family', 'Friend', 'Colleague', 'Other'];
+const TITLE_SUGGESTIONS = ['Bride', 'Groom', 'Partner'];
+
+// Partner colours deliberately avoid a fixed pink-for-bride / blue-for-groom scheme
+const PARTNER_COLORS = {
+  coral:     { side: '#EFAE96', edge: '#cf8a70', soft: '#fcefe9', ink: '#7a3a22', label: 'Coral' },
+  rose:      { side: '#E9A9B7', edge: '#c97d8e', soft: '#fbecef', ink: '#7a2c40', label: 'Rose' },
+  lavender:  { side: '#BEADE0', edge: '#9583c2', soft: '#f2eefa', ink: '#43356e', label: 'Lavender' },
+  hydrangea: { side: '#8FAFD1', edge: '#5f86b3', soft: '#e8f0f8', ink: '#1f3d63', label: 'Hydrangea' },
+  sage:      { side: '#A9C9A2', edge: '#7aa572', soft: '#eef6ec', ink: '#2f5228', label: 'Sage' },
+  seaglass:  { side: '#8CC5BA', edge: '#5ea294', soft: '#e7f4f1', ink: '#1f5047', label: 'Sea glass' },
+};
+
+function defaultCouple() {
+  return {
+    a: { name: '', title: 'Partner', color: 'coral' },
+    b: { name: '', title: 'Partner', color: 'hydrangea' },
+    configured: false,
+  };
+}
+
+function initCouple() {
+  if (state.couple && state.couple.a && state.couple.b) return;
+  // Plans made before this existed used Bride/Groom sides — keep their meaning & colours
+  const legacy = state.guests.some(g => /^(bride|groom)/i.test(g.side || ''));
+  state.couple = defaultCouple();
+  if (legacy) {
+    state.couple.a = { name: '', title: 'Bride', color: 'rose' };
+    state.couple.b = { name: '', title: 'Groom', color: 'hydrangea' };
+  }
+}
+
+function applyCoupleColors() {
+  const root = document.documentElement.style;
+  ['a', 'b'].forEach(k => {
+    const c = PARTNER_COLORS[state.couple[k].color] || PARTNER_COLORS.coral;
+    root.setProperty(`--p${k}`, c.side);
+    root.setProperty(`--p${k}-edge`, c.edge);
+    root.setProperty(`--p${k}-soft`, c.soft);
+    root.setProperty(`--p${k}-ink`, c.ink);
+  });
+}
+
+// Short name for a partner: their name, else their title ("Bride 1"/"Bride 2" if both share one)
+function partnerShort(id, couple = state.couple) {
+  const k = id === 'A' ? 'a' : 'b', other = couple[id === 'A' ? 'b' : 'a'];
+  const p = couple[k], num = id === 'A' ? 1 : 2;
+  if (p.name) return p.name;
+  const title = p.title || 'Partner';
+  if (!other.name && (other.title || 'Partner').toLowerCase() === title.toLowerCase()) return `${title} ${num}`;
+  return title;
+}
+function sideShort(id, couple) {
+  if (id === 'A' || id === 'B') return partnerShort(id, couple);
+  return id === 'Both' ? 'Both' : 'Not set';
+}
+function sideLabel(id, couple) {
+  if (id === 'A' || id === 'B') return partnerShort(id, couple) + "'s side";
+  return id === 'Both' ? 'Both sides' : 'Side not set';
+}
 
 function normalizeSide(v) {
-  const k = String(v || '').trim().toLowerCase();
-  if (k.startsWith('bride')) return 'Bride';
-  if (k.startsWith('groom')) return 'Groom';
-  if (k === 'both' || k === 'mutual' || k === 'shared') return 'Both';
+  const raw = String(v || '').trim();
+  if (raw === 'A' || raw === 'B' || raw === 'Both') return raw;
+  const k = raw.toLowerCase().replace(/['’]s( side)?$/, '').replace(/\s+side$/, '').trim();
+  if (!k) return '';
+  if (['both', 'mutual', 'shared', 'both sides'].includes(k)) return 'Both';
+  const c = state.couple || defaultCouple();
+  for (const key of ['a', 'b']) {
+    if (c[key].name && k === c[key].name.toLowerCase()) return key.toUpperCase();
+  }
+  if (['a', '1', 'partner a', 'partner 1'].includes(k)) return 'A';
+  if (['b', '2', 'partner b', 'partner 2'].includes(k)) return 'B';
+  const ta = (c.a.title || '').toLowerCase(), tb = (c.b.title || '').toLowerCase();
+  if (ta !== tb) {
+    if (k === ta) return 'A';
+    if (k === tb) return 'B';
+  }
+  // Fallback for older plans / spreadsheets
+  if (k.startsWith('bride')) return 'A';
+  if (k.startsWith('groom')) return 'B';
   return '';
 }
 function normalizeRelation(v) {
@@ -93,13 +172,10 @@ function normalizeRelation(v) {
 function sideClass(guest) {
   return 'side-' + (SIDES.find(s => s.id === (guest.side || '')) || SIDES[3]).cls;
 }
-function sideLabel(side) {
-  return side === 'Both' ? 'Both sides' : side ? side + "'s side" : 'Side not set';
-}
 // Tags shown for every guest, seated or not
 function guestTagsHTML(guest) {
   const tags = [];
-  if (guest.side) tags.push(`<span class="guest-tag side ${sideClass(guest)}">${guest.side}</span>`);
+  if (guest.side) tags.push(`<span class="guest-tag side ${sideClass(guest)}">${sideLabel(guest.side)}</span>`);
   if (guest.relation) tags.push(`<span class="guest-tag rel">${guest.relation}</span>`);
   if (guest.group) tags.push(`<span class="guest-tag">${guest.group}</span>`);
   guest.dietary.forEach(d => tags.push(`<span class="guest-tag dietary">${d}</span>`));
@@ -127,15 +203,16 @@ function renderSideFilters() {
   SIDES.forEach(s => {
     if (s.id === '' && !counts[''] && sideFocus !== '') return;
     if (s.id === 'Both' && !counts.Both && sideFocus !== 'Both') return;
-    html.push(chip(s.id, s.label, 'side-' + s.cls, counts[s.id]));
+    html.push(chip(s.id, sideShort(s.id), 'side-' + s.cls, counts[s.id]));
   });
   document.getElementById('side-filter').innerHTML = html.join('');
+  document.getElementById('couple-nudge').hidden = !!state.couple.configured;
 
   // floor legend (doubles as the same toggle)
   document.getElementById('floor-legend').innerHTML =
     SIDES.map(s => `<button class="legend-item side-${s.cls}${sideFocus === s.id ? ' active' : ''}"
       onclick="setSideFocus('${s.id}')" title="Highlight ${s.id ? sideLabel(s.id).toLowerCase() : 'guests with no side set'}">
-      <span class="legend-swatch"></span>${s.label}</button>`).join('') +
+      <span class="legend-swatch"></span>${s.id === 'A' || s.id === 'B' ? sideShort(s.id) : s.id === 'Both' ? 'Both sides' : 'Not set'}</button>`).join('') +
     '<span class="legend-item legend-empty"><span class="legend-swatch"></span>Empty</span>';
   document.getElementById('floor-canvas').classList.toggle('side-focused', sideFocus !== null);
 }
@@ -924,7 +1001,7 @@ function tableSideBreakdown(table) {
   const shown = SIDES.filter(s => counts[s.id]);
   const bars = shown.map(s =>
     `<div class="tli-fill side-${s.cls}" style="width:${(counts[s.id] / table.seats) * 100}%"></div>`).join('');
-  const text = shown.map(s => `${counts[s.id]} ${s.label}`).join(' · ') || 'Empty';
+  const text = shown.map(s => `${counts[s.id]} ${sideShort(s.id)}`).join(' · ') || 'Empty';
   return { bars, text };
 }
 
@@ -1241,6 +1318,82 @@ function autoSeat() {
   showToast(assigned + ' guest' + (assigned !== 1 ? 's' : '') + ' auto-seated!');
 }
 
+// ---- COUPLE SETTINGS ----
+let coupleDraft = null;
+const cleanText = v => String(v || '').replace(/[<>"]/g, '').trim().slice(0, 40);
+
+function openCoupleModal() {
+  coupleDraft = JSON.parse(JSON.stringify(state.couple));
+  renderCoupleModal();
+  openModal('modal-couple');
+}
+
+function updatePartner(k, field, value, rerender = true) {
+  coupleDraft[k][field] = field === 'color' ? value : cleanText(value);
+  if (rerender) renderCoupleModal();
+  else renderCouplePreview();
+}
+
+function renderCoupleModal() {
+  ['a', 'b'].forEach((k, i) => {
+    const p = coupleDraft[k], otherColor = coupleDraft[k === 'a' ? 'b' : 'a'].color;
+    const el = document.getElementById('partner-' + k);
+    el.innerHTML = `
+      <div class="partner-head">Partner ${i + 1}</div>
+      <label for="p-${k}-name">Name</label>
+      <input type="text" id="p-${k}-name" value="${p.name}" placeholder="${i ? 'e.g. Sam' : 'e.g. Alex'}"
+             oninput="updatePartner('${k}','name',this.value,false)" />
+      <label for="p-${k}-title">Title <span class="label-soft">(optional)</span></label>
+      <input type="text" id="p-${k}-title" value="${p.title}" placeholder="Partner"
+             oninput="updatePartner('${k}','title',this.value,false)" />
+      <div class="title-suggest">${TITLE_SUGGESTIONS.map(t =>
+        `<button type="button" class="choice-chip mini${p.title.toLowerCase() === t.toLowerCase() ? ' selected' : ''}"
+          onclick="updatePartner('${k}','title','${t}')">${t}</button>`).join('')}</div>
+      <label>Colour</label>
+      <div class="swatch-row">${Object.entries(PARTNER_COLORS).map(([id, c]) => {
+        const taken = id === otherColor;
+        return `<button type="button" class="swatch${p.color === id ? ' selected' : ''}" style="--sw:${c.side};--sw-edge:${c.edge}"
+          ${taken ? 'disabled' : ''} title="${c.label}${taken ? ' — used by the other partner' : ''}"
+          aria-label="${c.label}" onclick="updatePartner('${k}','color','${id}')"></button>`;
+      }).join('')}</div>`;
+  });
+  renderCouplePreview();
+}
+
+function renderCouplePreview() {
+  const c = coupleDraft;
+  ['a', 'b'].forEach(k => {
+    const col = PARTNER_COLORS[c[k].color];
+    const el = document.getElementById('couple-preview');
+    el.style.setProperty(`--prev-${k}`, col.side);
+    el.style.setProperty(`--prev-${k}-edge`, col.edge);
+  });
+  document.getElementById('couple-preview').innerHTML = `
+    <span class="prev-label">Guest sides will read:</span>
+    <span class="prev-item"><span class="prev-dot" style="background:var(--prev-a);border-color:var(--prev-a-edge)"></span>${sideLabel('A', c)}</span>
+    <span class="prev-item"><span class="prev-dot" style="background:var(--prev-b);border-color:var(--prev-b-edge)"></span>${sideLabel('B', c)}</span>
+    <span class="prev-item"><span class="prev-dot side-both" style="background:var(--side);border-color:var(--side-edge)"></span>Both sides</span>`;
+}
+
+function saveCouple() {
+  ['a', 'b'].forEach(k => {
+    coupleDraft[k].name = cleanText(coupleDraft[k].name);
+    coupleDraft[k].title = cleanText(coupleDraft[k].title);
+  });
+  state.couple = { ...coupleDraft, configured: true };
+  saveState();
+  applyCoupleColors();
+  closeModal('modal-couple');
+  renderAll();
+  showToast('Saved — sides now read "' + sideLabel('A') + '" and "' + sideLabel('B') + '".');
+}
+
+function dismissCoupleNudge() {
+  state.couple.configured = true;
+  saveState();
+  renderAll();
+}
+
 // ---- MODALS ----
 let editingGuestId = null;
 let selectedSide = '';
@@ -1249,7 +1402,7 @@ let selectedRelation = '';
 function renderGuestChoiceChips() {
   document.getElementById('g-side-opts').innerHTML = SIDES.map(sd =>
     `<button type="button" class="choice-chip side-${sd.cls}${selectedSide === sd.id ? ' selected' : ''}"
-      onclick="selectedSide='${sd.id}';renderGuestChoiceChips()"><span class="side-swatch"></span>${sd.id ? sd.label : 'Not set'}</button>`).join('');
+      onclick="selectedSide='${sd.id}';renderGuestChoiceChips()"><span class="side-swatch"></span>${sd.id === 'A' || sd.id === 'B' ? sideLabel(sd.id) : sd.id === 'Both' ? 'Both sides' : 'Not set'}</button>`).join('');
   document.getElementById('g-rel-opts').innerHTML = ['', ...RELATIONS].map(r =>
     `<button type="button" class="choice-chip${selectedRelation === r ? ' selected' : ''}"
       onclick="selectedRelation='${r}';renderGuestChoiceChips()">${r || 'Not set'}</button>`).join('');

@@ -14,6 +14,7 @@
   <nav class="app-nav">
     <a href="index.html" class="logo">WeddingSeats</a>
     <div class="app-nav-tools">
+      <button class="tool-btn" onclick="openCoupleModal()">💍 Couple</button>
       <button class="tool-btn" onclick="openImportModal()">📥 Import CSV</button>
       <button class="tool-btn accent" onclick="autoSeat()">⚡ Auto-Seat</button>
       <button class="tool-btn" onclick="openShareModal()">🔗 Share</button>
@@ -33,6 +34,13 @@
       <div class="panel-search">
         <input type="text" id="guest-search" placeholder="Search guests…" oninput="filterGuests(this.value)" />
         <div class="side-filter" id="side-filter" role="group" aria-label="Show guests by side"></div>
+      </div>
+      <div class="couple-nudge" id="couple-nudge" hidden>
+        <div class="couple-nudge-text"><strong>Who's getting married?</strong> Add your names and titles so guest sides read like "Alex's side".</div>
+        <div class="couple-nudge-actions">
+          <button class="couple-nudge-go" onclick="openCoupleModal()">Set up</button>
+          <button class="couple-nudge-skip" onclick="dismissCoupleNudge()">Not now</button>
+        </div>
       </div>
       <div class="guest-list" id="guest-list"></div>
       <div class="panel-add">
@@ -185,13 +193,30 @@
     </div>
   </div>
 
+  <!-- MODAL: Couple -->
+  <div class="modal-overlay" id="modal-couple">
+    <div class="modal modal-wide">
+      <h2>Your couple</h2>
+      <p class="modal-sub">Two brides, two grooms, a bride and a groom, or no titles at all: set it up your way. Each guest's side uses these names and colours, and you can change them anytime without re-sorting anyone.</p>
+      <div class="couple-grid">
+        <div class="partner-card" id="partner-a"></div>
+        <div class="partner-card" id="partner-b"></div>
+      </div>
+      <div class="couple-preview" id="couple-preview"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal('modal-couple')">Cancel</button>
+        <button class="btn-primary" onclick="saveCouple()">Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Import CSV -->
   <div class="modal-overlay" id="modal-import">
     <div class="modal">
       <h2>Import Guests</h2>
-      <p class="modal-sub">Paste CSV data or upload a file. Expected columns: <strong>First Name, Last Name, Group, Side, Relation, Dietary</strong> (all optional except first name).</p>
+      <p class="modal-sub">Paste CSV data or upload a file. Expected columns: <strong>First Name, Last Name, Group, Side, Relation, Dietary</strong> (all optional except first name). For <strong>Side</strong>, use a partner's name or title, or "Both".</p>
       <label>Paste CSV</label>
-      <textarea id="import-csv" placeholder="First Name,Last Name,Group,Side,Relation,Dietary&#10;Sarah,Miller,Miller Family,Bride,Family,Vegetarian&#10;James,Robinson,Robinson Family,Groom,Family,&#10;Anna,Kim,College,Both,Friend,Vegan" style="min-height:140px;font-size:0.75rem;font-family:monospace;"></textarea>
+      <textarea id="import-csv" placeholder="First Name,Last Name,Group,Side,Relation,Dietary&#10;Sarah,Miller,Miller Family,Alex,Family,Vegetarian&#10;James,Robinson,Robinson Family,Sam,Family,&#10;Anna,Kim,College,Both,Friend,Vegan" style="min-height:140px;font-size:0.75rem;font-family:monospace;"></textarea>
       <label>Or upload a file</label>
       <input type="file" id="import-file" accept=".csv" style="margin-bottom:14px;" onchange="loadCSVFile(this)" />
       <div class="modal-actions">
