@@ -340,58 +340,184 @@ function renderAll() {
 }
 
 // ---- GUEST LIST ----
-function renderGuestList(filter = '') {
-  const list = document.getElementById('guest-list');
-  const seated = state.guests.filter(g => isGuestSeated(g.id)).length;
-  document.getElementById('guest-count-label').textContent =
-    `${state.guests.length} guests · ${seated} seated`;
+// Grouped into collapsible sections: "Unseated", then one per table (seat order).
+let guestFilter = '';
+const COLLAPSE_KEY = 'weddingseats_collapsed_groups';
+const collapsedGroups = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]')); }
+  catch (e) { return new Set(); }
+})();
 
-  const filtered = state.guests.filter(g => {
-    if (!filter) return true;
-    return getGuestName(g).toLowerCase().includes(filter.toLowerCase()) ||
-      g.group.toLowerCase().includes(filter.toLowerCase());
-  });
+function toggleGuestGroup(key) {
+  if (collapsedGroups.has(key)) collapsedGroups.delete(key);
+  else collapsedGroups.add(key);
+  try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsedGroups])); } catch (e) { /* ignore */ }
+  renderGuestList();
+}
+
+const CHEVRON = '<svg class="gl-chev" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function renderGuestList(filter = guestFilter) {
+  guestFilter = filter;
+  const q = filter.trim().toLowerCase();
+  const matches = g => !q ||
+    getGuestName(g).toLowerCase().includes(q) || g.group.toLowerCase().includes(q);
+
+  const list = document.getElementById('guest-list');
+  const seatedCount = state.guests.filter(g => isGuestSeated(g.id)).length;
+  document.getElementById('guest-count-label').textContent =
+    `${state.guests.length} guests · ${seatedCount} seated`;
 
   list.innerHTML = '';
-  if (filtered.length === 0) {
+  if (state.guests.length === 0) {
     list.innerHTML = '<div style="text-align:center;color:#aaa;font-size:0.8rem;padding:20px;">No guests yet.<br/>Add one below!</div>';
     return;
   }
 
-  filtered.forEach(guest => {
-    const seated = isGuestSeated(guest.id);
-    const div = document.createElement('div');
-    div.className = 'guest-item' + (seated ? ' seated' : '');
-    div.draggable = !seated;
-    div.dataset.guestId = guest.id;
+  const sections = [];
+  const unseated = state.guests.filter(g => !isGuestSeated(g.id));
+  sections.push({
+    key: 'unseated', title: 'Unseated', table: null,
+    rows: unseated.map(guest => ({ guest })),
+    count: String(unseated.length),
+    empty: 'Everyone has a seat 🎉',
+  });
+  state.tables.forEach(table => {
+    const rows = [];
+    for (let i = 0; i < table.seats; i++) {
+      const gid = state.seats[table.id + '_' + i];
+      const guest = gid && state.guests.find(g => g.id === gid);
+      if (guest) rows.push({ guest, seatIndex: i });
+    }
+    sections.push({
+      key: table.id, title: table.name, table,
+      rows, count: `${rows.length}/${table.seats}`,
+      empty: 'No one here yet — drag guests in',
+    });
+  });
 
-    const tags = [];
-    if (guest.dietary.length) tags.push(`<span class="guest-tag dietary">${guest.dietary[0]}</span>`);
+  let shown = 0;
+  sections.forEach(sec => {
+    const rows = sec.rows.filter(r => matches(r.guest));
+    if (q && rows.length === 0) return;   // searching: only sections with hits
+    shown++;
+    const open = q ? true : !collapsedGroups.has(sec.key);
+
+    const el = document.createElement('div');
+    el.className = 'gl-section' + (sec.table ? '' : ' unseated') + (open ? ' open' : '') +
+      (!sec.table && sec.rows.length ? ' has-unseated' : '') +
+      (sec.table && sec.rows.length >= sec.table.seats ? ' full' : '');
+    el.dataset.group = sec.key;
+
+    const head = document.createElement('div');
+    head.className = 'gl-head-row';
+    head.innerHTML = `
+      <button class="gl-head" aria-expanded="${open}">
+        ${CHEVRON}
+        ${sec.table ? `<span class="gl-icon">${shapeIcon(sec.table.shape, 16)}</span>` : '<span class="gl-dot"></span>'}
+        <span class="gl-title">${sec.title}</span>
+        <span class="gl-count">${sec.count}</span>
+      </button>
+      ${sec.table ? '<button class="gl-locate" title="Show on floor" aria-label="Show table on floor">⌖</button>' : ''}`;
+    head.querySelector('.gl-head').addEventListener('click', () => toggleGuestGroup(sec.key));
+    const locate = head.querySelector('.gl-locate');
+    if (locate) locate.addEventListener('click', () => scrollToTable(sec.table.id));
+    el.appendChild(head);
+
+    if (open) {
+      const body = document.createElement('div');
+      body.className = 'gl-body';
+      if (rows.length === 0) body.innerHTML = `<div class="gl-empty">${sec.empty}</div>`;
+      rows.forEach(r => body.appendChild(makeGuestItem(r.guest, sec.table, r.seatIndex)));
+      el.appendChild(body);
+    }
+
+    // Drop a guest on a section: Unseated → unseat; table → first open seat
+    el.addEventListener('dragover', e => {
+      if (!draggedGuestId) return;
+      e.preventDefault();
+      el.classList.add('drop-hover');
+    });
+    el.addEventListener('dragleave', e => {
+      if (!el.contains(e.relatedTarget)) el.classList.remove('drop-hover');
+    });
+    el.addEventListener('drop', e => {
+      e.preventDefault();
+      el.classList.remove('drop-hover');
+      const gid = draggedGuestId;
+      if (!gid) return;
+      const guest = state.guests.find(g => g.id === gid);
+      if (!sec.table) {
+        if (!isGuestSeated(gid)) return;
+        unseatGuest(gid);
+        saveState();
+        renderAll();
+        showToast(`${getGuestName(guest)} moved to Unseated.`);
+      } else {
+        const at = getGuestTableSeat(gid);
+        if (at && at.startsWith(sec.table.id + '_')) return; // already at this table
+        assignToFirstSeat(sec.table.id, gid);
+      }
+    });
+
+    list.appendChild(el);
+  });
+
+  if (q && shown === 0) {
+    list.innerHTML = '<div class="gl-empty" style="text-align:center;padding:20px;">No guests match.</div>';
+  }
+}
+
+function makeGuestItem(guest, table, seatIndex) {
+  const div = document.createElement('div');
+  div.className = 'guest-item' + (table ? ' seated' : '');
+  div.draggable = true;
+  div.dataset.guestId = guest.id;
+
+  const tags = [];
+  if (guest.dietary.length) tags.push(`<span class="guest-tag dietary">${guest.dietary[0]}</span>`);
+  if (!table) {
     if (guest.side) tags.push(`<span class="guest-tag">${guest.side}</span>`);
     if (guest.group) tags.push(`<span class="guest-tag">${guest.group}</span>`);
+  }
 
-    div.innerHTML = `
-      <div class="guest-avatar" style="background:${avatarColor(guest.id)}">${getGuestInitials(guest)}</div>
-      <div class="guest-info">
-        <div class="guest-name">${getGuestName(guest)}${seated ? ' ✓' : ''}</div>
-        ${tags.length ? `<div class="guest-tags">${tags.join('')}</div>` : ''}
-      </div>
-    `;
+  div.innerHTML = `
+    <div class="guest-avatar" style="background:${avatarColor(guest.id)}">${getGuestInitials(guest)}</div>
+    <div class="guest-info">
+      <div class="guest-name">${getGuestName(guest)}</div>
+      ${tags.length ? `<div class="guest-tags">${tags.join('')}</div>` : ''}
+    </div>
+    ${table ? `<span class="guest-seat">Seat ${seatIndex + 1}</span>` : ''}
+  `;
+  if (table) {
+    div.title = `${getGuestName(guest)} — ${table.name}, seat ${seatIndex + 1}. Click to find on the floor, drag to move.`;
+    div.addEventListener('click', () => focusGuestSeat(table.id, seatIndex));
+  }
 
-    div.addEventListener('dragstart', e => {
-      draggedGuestId = guest.id;
-      div.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', getGuestName(guest));
-      setGuestDragImage(e, guest);
-    });
-    div.addEventListener('dragend', () => {
-      draggedGuestId = null;
-      div.classList.remove('dragging');
-    });
-
-    list.appendChild(div);
+  div.addEventListener('dragstart', e => {
+    draggedGuestId = guest.id;
+    div.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', getGuestName(guest));
+    setGuestDragImage(e, guest);
   });
+  div.addEventListener('dragend', () => {
+    draggedGuestId = null;
+    div.classList.remove('dragging');
+    document.querySelectorAll('.drop-hover').forEach(n => n.classList.remove('drop-hover'));
+  });
+  return div;
+}
+
+// Pan to the guest's table and pulse their chair
+function focusGuestSeat(tableId, seatIndex) {
+  scrollToTable(tableId);
+  const node = document.querySelectorAll(`[data-table-id="${tableId}"] .table-seat-node`)[seatIndex];
+  if (node) {
+    node.classList.remove('seat-flash');
+    void node.offsetWidth;
+    node.classList.add('seat-flash');
+  }
 }
 
 // A small name chip that trails below-right of the cursor, so the seat under
