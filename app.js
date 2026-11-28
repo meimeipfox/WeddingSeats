@@ -24,6 +24,7 @@ window.addEventListener('DOMContentLoaded', () => {
   loadState();
   state.view = { ...DEFAULT_VIEW, ...(state.view || {}) };
   state.tables.forEach(normalizeTable);
+  state.guests.forEach(g => { g.side = normalizeSide(g.side); g.relation = normalizeRelation(g.relation); });
   if (state.tables.length === 0 && state.guests.length === 0) {
     seedDemo();
   }
@@ -34,13 +35,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
 function seedDemo() {
   const demoGuests = [
-    { first: 'Sarah', last: 'Miller', group: 'Miller Family', side: 'Bride', dietary: ['Vegetarian'], notes: '' },
-    { first: 'James', last: 'Robinson', group: 'Robinson Family', side: 'Groom', dietary: [], notes: '' },
-    { first: 'Anna', last: 'Kim', group: 'Kim Family', side: 'Bride', dietary: ['Vegan'], notes: '' },
+    { first: 'Sarah', last: 'Miller', group: 'Miller Family', side: 'Bride', relation: 'Family', dietary: ['Vegetarian'], notes: '' },
+    { first: 'James', last: 'Robinson', group: 'Robinson Family', side: 'Groom', relation: 'Family', dietary: [], notes: '' },
+    { first: 'Anna', last: 'Kim', group: 'Kim Family', side: 'Bride', relation: 'Friend', dietary: ['Vegan'], notes: '' },
     { first: 'Tom', last: 'Baker', group: 'Baker Family', side: 'Groom', dietary: [], notes: '' },
     { first: 'Lisa', last: 'Park', group: 'Kim Family', side: 'Bride', dietary: ['Gluten-Free'], notes: '' },
     { first: 'David', last: 'Harper', group: 'Harper Family', side: 'Groom', dietary: [], notes: '' },
-    { first: 'Emma', last: 'Wilson', group: 'Wilson Family', side: 'Bride', dietary: [], notes: '' },
+    { first: 'Emma', last: 'Wilson', group: 'Wilson Family', side: 'Both', relation: 'Friend', dietary: [], notes: '' },
     { first: 'Noah', last: 'Taylor', group: 'Taylor Family', side: 'Groom', dietary: ['Nut Allergy'], notes: '' },
   ];
   demoGuests.forEach(g => addGuest(g, false));
@@ -59,13 +60,84 @@ function addGuest(data, save = true) {
     first: data.first.trim(),
     last: (data.last || '').trim(),
     group: (data.group || '').trim(),
-    side: data.side || '',
+    side: normalizeSide(data.side),
+    relation: normalizeRelation(data.relation),
     dietary: data.dietary || [],
     notes: (data.notes || '').trim(),
   };
   state.guests.push(guest);
   if (save) saveState();
   return guest;
+}
+
+// ---- SIDE & RELATIONSHIP ----
+const SIDES = [
+  { id: 'Bride', label: 'Bride', cls: 'bride' },
+  { id: 'Groom', label: 'Groom', cls: 'groom' },
+  { id: 'Both',  label: 'Both',  cls: 'both'  },
+  { id: '',      label: 'Not set', cls: 'none' },
+];
+const RELATIONS = ['Family', 'Friend', 'Colleague', 'Other'];
+
+function normalizeSide(v) {
+  const k = String(v || '').trim().toLowerCase();
+  if (k.startsWith('bride')) return 'Bride';
+  if (k.startsWith('groom')) return 'Groom';
+  if (k === 'both' || k === 'mutual' || k === 'shared') return 'Both';
+  return '';
+}
+function normalizeRelation(v) {
+  const k = String(v || '').trim().toLowerCase();
+  return RELATIONS.find(r => r.toLowerCase() === k) || (k ? 'Other' : '');
+}
+function sideClass(guest) {
+  return 'side-' + (SIDES.find(s => s.id === (guest.side || '')) || SIDES[3]).cls;
+}
+function sideLabel(side) {
+  return side === 'Both' ? 'Both sides' : side ? side + "'s side" : 'Side not set';
+}
+// Tags shown for every guest, seated or not
+function guestTagsHTML(guest) {
+  const tags = [];
+  if (guest.side) tags.push(`<span class="guest-tag side ${sideClass(guest)}">${guest.side}</span>`);
+  if (guest.relation) tags.push(`<span class="guest-tag rel">${guest.relation}</span>`);
+  if (guest.group) tags.push(`<span class="guest-tag">${guest.group}</span>`);
+  guest.dietary.forEach(d => tags.push(`<span class="guest-tag dietary">${d}</span>`));
+  return tags.length ? `<div class="guest-tags">${tags.join('')}</div>` : '';
+}
+function guestSummary(guest) {
+  return [getGuestName(guest), sideLabel(guest.side), guest.relation, guest.group,
+    guest.dietary.join(', ')].filter(Boolean).join(' · ');
+}
+
+// Highlight one side across the list and the floor (null = everyone)
+let sideFocus = null;
+function setSideFocus(side) {
+  sideFocus = sideFocus === side ? null : side;
+  renderAll();
+}
+function renderSideFilters() {
+  const counts = {};
+  SIDES.forEach(s => counts[s.id] = 0);
+  state.guests.forEach(g => counts[g.side || '']++);
+  const chip = (side, label, cls, n) => `<button class="side-chip ${cls}${sideFocus === side ? ' active' : ''}"
+      onclick="setSideFocus(${side === null ? 'null' : `'${side}'`})" aria-pressed="${sideFocus === side}">
+      ${cls ? '<span class="side-swatch"></span>' : ''}${label}<span class="side-n">${n}</span></button>`;
+  const html = [chip(null, 'All', '', state.guests.length)];
+  SIDES.forEach(s => {
+    if (s.id === '' && !counts[''] && sideFocus !== '') return;
+    if (s.id === 'Both' && !counts.Both && sideFocus !== 'Both') return;
+    html.push(chip(s.id, s.label, 'side-' + s.cls, counts[s.id]));
+  });
+  document.getElementById('side-filter').innerHTML = html.join('');
+
+  // floor legend (doubles as the same toggle)
+  document.getElementById('floor-legend').innerHTML =
+    SIDES.map(s => `<button class="legend-item side-${s.cls}${sideFocus === s.id ? ' active' : ''}"
+      onclick="setSideFocus('${s.id}')" title="Highlight ${s.id ? sideLabel(s.id).toLowerCase() : 'guests with no side set'}">
+      <span class="legend-swatch"></span>${s.label}</button>`).join('') +
+    '<span class="legend-item legend-empty"><span class="legend-swatch"></span>Empty</span>';
+  document.getElementById('floor-canvas').classList.toggle('side-focused', sideFocus !== null);
 }
 
 function getGuestName(guest) {
@@ -333,6 +405,7 @@ function clearTableGuests(tableId = selectedTableId) {
 
 // ---- RENDER ALL ----
 function renderAll() {
+  renderSideFilters();
   renderGuestList();
   renderFloor();
   renderTableList();
@@ -360,8 +433,10 @@ const CHEVRON = '<svg class="gl-chev" viewBox="0 0 12 12" width="10" height="10"
 function renderGuestList(filter = guestFilter) {
   guestFilter = filter;
   const q = filter.trim().toLowerCase();
-  const matches = g => !q ||
-    getGuestName(g).toLowerCase().includes(q) || g.group.toLowerCase().includes(q);
+  const matches = g => (sideFocus === null || (g.side || '') === sideFocus) && (!q ||
+    getGuestName(g).toLowerCase().includes(q) || g.group.toLowerCase().includes(q) ||
+    (g.relation || '').toLowerCase().includes(q));
+  const filtering = !!q || sideFocus !== null;
 
   const list = document.getElementById('guest-list');
   const seatedCount = state.guests.filter(g => isGuestSeated(g.id)).length;
@@ -399,7 +474,7 @@ function renderGuestList(filter = guestFilter) {
   let shown = 0;
   sections.forEach(sec => {
     const rows = sec.rows.filter(r => matches(r.guest));
-    if (q && rows.length === 0) return;   // searching: only sections with hits
+    if (filtering && rows.length === 0) return;   // filtering: only sections with hits
     shown++;
     const open = q ? true : !collapsedGroups.has(sec.key);
 
@@ -463,35 +538,37 @@ function renderGuestList(filter = guestFilter) {
     list.appendChild(el);
   });
 
-  if (q && shown === 0) {
+  if (filtering && shown === 0) {
     list.innerHTML = '<div class="gl-empty" style="text-align:center;padding:20px;">No guests match.</div>';
   }
 }
 
 function makeGuestItem(guest, table, seatIndex) {
   const div = document.createElement('div');
-  div.className = 'guest-item' + (table ? ' seated' : '');
+  div.className = 'guest-item ' + sideClass(guest) + (table ? ' seated' : '');
   div.draggable = true;
   div.dataset.guestId = guest.id;
 
-  const tags = [];
-  if (guest.dietary.length) tags.push(`<span class="guest-tag dietary">${guest.dietary[0]}</span>`);
-  if (!table) {
-    if (guest.side) tags.push(`<span class="guest-tag">${guest.side}</span>`);
-    if (guest.group) tags.push(`<span class="guest-tag">${guest.group}</span>`);
-  }
-
   div.innerHTML = `
-    <div class="guest-avatar" style="background:${avatarColor(guest.id)}">${getGuestInitials(guest)}</div>
+    <div class="guest-avatar ${sideClass(guest)}" title="${sideLabel(guest.side)}">${getGuestInitials(guest)}</div>
     <div class="guest-info">
       <div class="guest-name">${getGuestName(guest)}</div>
-      ${tags.length ? `<div class="guest-tags">${tags.join('')}</div>` : ''}
+      ${guestTagsHTML(guest)}
     </div>
-    ${table ? `<span class="guest-seat">Seat ${seatIndex + 1}</span>` : ''}
+    <div class="guest-aside">
+      ${table ? `<span class="guest-seat">Seat ${seatIndex + 1}</span>` : ''}
+      <button class="guest-edit" title="Edit guest" aria-label="Edit ${getGuestName(guest)}">✎</button>
+    </div>
   `;
+  div.querySelector('.guest-edit').addEventListener('click', e => {
+    e.stopPropagation();
+    openEditGuestModal(guest.id);
+  });
   if (table) {
-    div.title = `${getGuestName(guest)} — ${table.name}, seat ${seatIndex + 1}. Click to find on the floor, drag to move.`;
+    div.title = `${guestSummary(guest)}\n${table.name}, seat ${seatIndex + 1} — click to find on the floor, drag to move.`;
     div.addEventListener('click', () => focusGuestSeat(table.id, seatIndex));
+  } else {
+    div.title = guestSummary(guest) + '\nDrag onto a seat or table.';
   }
 
   div.addEventListener('dragstart', e => {
@@ -526,7 +603,7 @@ function setGuestDragImage(e, guest) {
   const ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
   ghost.innerHTML = `<div class="drag-ghost-chip">
-    <span class="drag-ghost-av" style="background:${avatarColor(guest.id)}">${getGuestInitials(guest)}</span>
+    <span class="drag-ghost-av ${sideClass(guest)}">${getGuestInitials(guest)}</span>
     <span>${getGuestName(guest)}</span></div>`;
   document.body.appendChild(ghost);
   e.dataTransfer.setDragImage(ghost, 0, 0);
@@ -535,12 +612,6 @@ function setGuestDragImage(e, guest) {
 
 function filterGuests(val) {
   renderGuestList(val);
-}
-
-function avatarColor(id) {
-  const colors = ['#8FAFD1','#BFD8D2','#E8D9C5','#a8c5e0','#c5ddd8'];
-  const idx = parseInt(id.replace('g','')) % colors.length;
-  return colors[idx];
 }
 
 // ---- FLOOR RENDER ----
@@ -657,12 +728,14 @@ function makeSeatNode(tableId, seatIndex, x, y) {
   const guest = guestId ? state.guests.find(g => g.id === guestId) : null;
 
   if (guest) {
-    node.classList.add('occupied');
+    node.classList.add('occupied', sideClass(guest));
+    if (sideFocus !== null && (guest.side || '') !== sideFocus) node.classList.add('dimmed');
     node.textContent = getGuestInitials(guest);
-    node.title = getGuestName(guest) + (guest.dietary.length ? ' · ' + guest.dietary.join(', ') : '');
+    node.title = guestSummary(guest);
   } else {
     node.textContent = '';
     node.title = 'Empty seat — click to assign';
+    if (sideFocus !== null) node.classList.add('dimmed');
   }
 
   // Only empty seats accept a dropped guest
@@ -844,6 +917,17 @@ function deleteTable(tableId) {
   showToast('Table removed.');
 }
 
+// Per-table mix of sides, as stacked bar segments + a readable summary
+function tableSideBreakdown(table) {
+  const counts = {};
+  getTableGuests(table.id).forEach(g => counts[g.side || ''] = (counts[g.side || ''] || 0) + 1);
+  const shown = SIDES.filter(s => counts[s.id]);
+  const bars = shown.map(s =>
+    `<div class="tli-fill side-${s.cls}" style="width:${(counts[s.id] / table.seats) * 100}%"></div>`).join('');
+  const text = shown.map(s => `${counts[s.id]} ${s.label}`).join(' · ') || 'Empty';
+  return { bars, text };
+}
+
 // ---- TABLE LIST ----
 function renderTableList() {
   const list = document.getElementById('table-list');
@@ -852,13 +936,13 @@ function renderTableList() {
 
   state.tables.forEach(table => {
     const seated = getTableSeatedCount(table.id);
-    const pct = Math.round((seated / table.seats) * 100);
+    const mix = tableSideBreakdown(table);
     const div = document.createElement('div');
     div.className = 'table-list-item';
     div.innerHTML = `
       <div class="tli-name"><span class="tli-icon">${shapeIcon(table.shape, 18)}</span>${table.name}</div>
       <div class="tli-info">${seated}/${table.seats} seats · ${shapeLabel(table.shape)}</div>
-      <div class="tli-bar"><div class="tli-fill" style="width:${pct}%"></div></div>
+      <div class="tli-bar" title="${mix.text}">${mix.bars}</div>
     `;
     div.addEventListener('click', () => scrollToTable(table.id));
     list.appendChild(div);
@@ -1029,7 +1113,7 @@ function initCanvas() {
   const dist = pts => pts.length < 2 ? 0 : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
 
   canvas.addEventListener('pointerdown', e => {
-    if (e.target.closest('.canvas-toolbar, .table-panel')) return;
+    if (e.target.closest('.canvas-toolbar, .table-panel, .floor-legend')) return;
     const onTable = e.target.closest('.table-on-floor');
     const wantPan = e.button === 1 || (e.button === 0 && (spaceHeld || !onTable));
     if (!wantPan) return;
@@ -1158,28 +1242,86 @@ function autoSeat() {
 }
 
 // ---- MODALS ----
+let editingGuestId = null;
+let selectedSide = '';
+let selectedRelation = '';
+
+function renderGuestChoiceChips() {
+  document.getElementById('g-side-opts').innerHTML = SIDES.map(sd =>
+    `<button type="button" class="choice-chip side-${sd.cls}${selectedSide === sd.id ? ' selected' : ''}"
+      onclick="selectedSide='${sd.id}';renderGuestChoiceChips()"><span class="side-swatch"></span>${sd.id ? sd.label : 'Not set'}</button>`).join('');
+  document.getElementById('g-rel-opts').innerHTML = ['', ...RELATIONS].map(r =>
+    `<button type="button" class="choice-chip${selectedRelation === r ? ' selected' : ''}"
+      onclick="selectedRelation='${r}';renderGuestChoiceChips()">${r || 'Not set'}</button>`).join('');
+}
+
+function fillGuestModal(g) {
+  selectedDiets = [...(g ? g.dietary : [])];
+  document.querySelectorAll('.diet-opt').forEach(b => {
+    b.classList.toggle('selected', selectedDiets.includes(b.dataset.diet));
+  });
+  document.getElementById('g-first').value = g ? g.first : '';
+  document.getElementById('g-last').value = g ? g.last : '';
+  document.getElementById('g-group').value = g ? g.group : '';
+  document.getElementById('g-notes').value = g ? g.notes : '';
+  // New guests default to the side you're currently focused on
+  selectedSide = g ? (g.side || '') : (sideFocus || '');
+  selectedRelation = g ? (g.relation || '') : '';
+  renderGuestChoiceChips();
+  document.getElementById('guest-modal-title').textContent = g ? 'Edit Guest' : 'Add Guest';
+  document.getElementById('guest-modal-sub').textContent = g ? "Update this guest's details." : 'Add a guest to your seating plan.';
+  document.getElementById('guest-save-btn').textContent = g ? 'Save' : 'Add Guest';
+  document.getElementById('guest-delete-btn').style.display = g ? '' : 'none';
+}
+
 function openAddGuestModal() {
-  selectedDiets = [];
-  document.querySelectorAll('.diet-opt').forEach(b => b.classList.remove('selected'));
-  ['g-first','g-last','g-group','g-notes'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('g-side').value = '';
+  editingGuestId = null;
+  fillGuestModal(null);
+  openModal('modal-guest');
+}
+
+function openEditGuestModal(guestId) {
+  const g = state.guests.find(x => x.id === guestId);
+  if (!g) return;
+  editingGuestId = guestId;
+  fillGuestModal(g);
   openModal('modal-guest');
 }
 
 function saveGuest() {
   const first = document.getElementById('g-first').value.trim();
   if (!first) { showToast('Please enter a first name.'); return; }
-  addGuest({
+  const data = {
     first,
-    last: document.getElementById('g-last').value,
-    group: document.getElementById('g-group').value,
-    side: document.getElementById('g-side').value,
+    last: document.getElementById('g-last').value.trim(),
+    group: document.getElementById('g-group').value.trim(),
+    side: selectedSide,
+    relation: selectedRelation,
     dietary: [...selectedDiets],
-    notes: document.getElementById('g-notes').value,
-  });
+    notes: document.getElementById('g-notes').value.trim(),
+  };
+  const existing = editingGuestId && state.guests.find(g => g.id === editingGuestId);
+  if (existing) {
+    Object.assign(existing, data);
+    saveState();
+  } else {
+    addGuest(data);
+  }
   closeModal('modal-guest');
   renderAll();
-  showToast('Guest added!');
+  showToast(existing ? 'Guest updated.' : 'Guest added!');
+}
+
+function deleteGuest() {
+  const g = editingGuestId && state.guests.find(x => x.id === editingGuestId);
+  if (!g) return;
+  if (!confirm(`Remove ${getGuestName(g)} from the guest list?`)) return;
+  unseatGuest(g.id);
+  state.guests = state.guests.filter(x => x.id !== g.id);
+  saveState();
+  closeModal('modal-guest');
+  renderAll();
+  showToast(getGuestName(g) + ' removed.');
 }
 
 function toggleDiet(btn, label) {
@@ -1302,6 +1444,7 @@ function importCSV() {
       last: row['last name'] || row['lastname'] || row['last'] || '',
       group: row['group'] || row['family'] || '',
       side: row['side'] || '',
+      relation: row['relation'] || row['relationship'] || '',
       dietary: row['dietary'] ? [row['dietary']] : [],
       notes: row['notes'] || '',
     }, false);

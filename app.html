@@ -32,6 +32,7 @@
       </div>
       <div class="panel-search">
         <input type="text" id="guest-search" placeholder="Search guests…" oninput="filterGuests(this.value)" />
+        <div class="side-filter" id="side-filter" role="group" aria-label="Show guests by side"></div>
       </div>
       <div class="guest-list" id="guest-list"></div>
       <div class="panel-add">
@@ -51,6 +52,9 @@
         <div style="font-family:'Cormorant Garamond',serif;font-size:1.3rem;color:#23395B;">Add tables to get started</div>
         <div style="font-size:0.8rem;color:#5a6e8a;margin-top:4px;">Use "Add Table" on the right panel</div>
       </div>
+
+      <!-- Side legend (click to highlight a side) -->
+      <div class="floor-legend" id="floor-legend" aria-label="Seat colours"></div>
 
       <!-- Table panel: opens when you click a table -->
       <div class="table-panel" id="table-panel" hidden>
@@ -126,8 +130,8 @@
   <!-- MODAL: Add Guest -->
   <div class="modal-overlay" id="modal-guest">
     <div class="modal">
-      <h2>Add Guest</h2>
-      <p class="modal-sub">Add a guest to your seating plan.</p>
+      <h2 id="guest-modal-title">Add Guest</h2>
+      <p class="modal-sub" id="guest-modal-sub">Add a guest to your seating plan.</p>
       <div class="modal-row">
         <div>
           <label>First Name</label>
@@ -138,34 +142,27 @@
           <input type="text" id="g-last" placeholder="Miller" />
         </div>
       </div>
-      <div class="modal-row">
-        <div>
-          <label>Group / Family</label>
-          <input type="text" id="g-group" placeholder="e.g. Miller Family" />
-        </div>
-        <div>
-          <label>Side</label>
-          <select id="g-side">
-            <option value="">—</option>
-            <option value="Bride">Bride's side</option>
-            <option value="Groom">Groom's side</option>
-          </select>
-        </div>
-      </div>
+      <label>Side</label>
+      <div class="choice-row" id="g-side-opts" role="group" aria-label="Side"></div>
+      <label>Relationship</label>
+      <div class="choice-row" id="g-rel-opts" role="group" aria-label="Relationship"></div>
+      <label>Group / Household</label>
+      <input type="text" id="g-group" placeholder="e.g. Miller Family, College friends" />
       <label>Dietary Requirements</label>
       <div class="dietary-opts" id="dietary-opts">
-        <button class="diet-opt" onclick="toggleDiet(this,'Vegetarian')">🌿 Vegetarian</button>
-        <button class="diet-opt" onclick="toggleDiet(this,'Vegan')">🌱 Vegan</button>
-        <button class="diet-opt" onclick="toggleDiet(this,'Gluten-Free')">🌾 Gluten-Free</button>
-        <button class="diet-opt" onclick="toggleDiet(this,'Nut Allergy')">🥜 Nut Allergy</button>
-        <button class="diet-opt" onclick="toggleDiet(this,'Halal')">☪️ Halal</button>
-        <button class="diet-opt" onclick="toggleDiet(this,'Kosher')">✡️ Kosher</button>
+        <button class="diet-opt" data-diet="Vegetarian" onclick="toggleDiet(this,'Vegetarian')">🌿 Vegetarian</button>
+        <button class="diet-opt" data-diet="Vegan" onclick="toggleDiet(this,'Vegan')">🌱 Vegan</button>
+        <button class="diet-opt" data-diet="Gluten-Free" onclick="toggleDiet(this,'Gluten-Free')">🌾 Gluten-Free</button>
+        <button class="diet-opt" data-diet="Nut Allergy" onclick="toggleDiet(this,'Nut Allergy')">🥜 Nut Allergy</button>
+        <button class="diet-opt" data-diet="Halal" onclick="toggleDiet(this,'Halal')">☪️ Halal</button>
+        <button class="diet-opt" data-diet="Kosher" onclick="toggleDiet(this,'Kosher')">✡️ Kosher</button>
       </div>
       <label>Notes (optional)</label>
       <textarea id="g-notes" placeholder="e.g. Needs to be near the exit, or keep apart from Table 3…"></textarea>
       <div class="modal-actions">
+        <button class="btn-text-danger" id="guest-delete-btn" onclick="deleteGuest()">Remove guest</button>
         <button class="btn-cancel" onclick="closeModal('modal-guest')">Cancel</button>
-        <button class="btn-primary" onclick="saveGuest()">Add Guest</button>
+        <button class="btn-primary" id="guest-save-btn" onclick="saveGuest()">Add Guest</button>
       </div>
     </div>
   </div>
@@ -192,9 +189,9 @@
   <div class="modal-overlay" id="modal-import">
     <div class="modal">
       <h2>Import Guests</h2>
-      <p class="modal-sub">Paste CSV data or upload a file. Expected columns: <strong>First Name, Last Name, Group, Side, Dietary</strong> (all optional except first name).</p>
+      <p class="modal-sub">Paste CSV data or upload a file. Expected columns: <strong>First Name, Last Name, Group, Side, Relation, Dietary</strong> (all optional except first name).</p>
       <label>Paste CSV</label>
-      <textarea id="import-csv" placeholder="First Name,Last Name,Group,Side,Dietary&#10;Sarah,Miller,Miller Family,Bride,Vegetarian&#10;James,Robinson,Robinson Family,Groom,&#10;Anna,Kim,Kim Family,Bride,Vegan" style="min-height:140px;font-size:0.75rem;font-family:monospace;"></textarea>
+      <textarea id="import-csv" placeholder="First Name,Last Name,Group,Side,Relation,Dietary&#10;Sarah,Miller,Miller Family,Bride,Family,Vegetarian&#10;James,Robinson,Robinson Family,Groom,Family,&#10;Anna,Kim,College,Both,Friend,Vegan" style="min-height:140px;font-size:0.75rem;font-family:monospace;"></textarea>
       <label>Or upload a file</label>
       <input type="file" id="import-file" accept=".csv" style="margin-bottom:14px;" onchange="loadCSVFile(this)" />
       <div class="modal-actions">
