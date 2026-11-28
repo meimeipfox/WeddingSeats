@@ -189,7 +189,7 @@ em { font-style: italic; color: var(--hydrangea-deep); }
   position: relative;
   isolation: isolate;
   display: flex; justify-content: center;
-  padding: 28px 8px 36px;
+  padding: 62px 8px 58px;
 }
 .hero-visual::before {           /* soft Nantucket glow behind the window */
   content: ''; position: absolute; inset: -20px -10px; z-index: -1;
@@ -428,7 +428,7 @@ em { font-style: italic; color: var(--hydrangea-deep); }
   animation: hp-bob 7s ease-in-out infinite alternate;
 }
 .hp-float-auto {
-  top: 0; right: -14px;
+  top: 4px; right: -18px;
   display: flex; align-items: center; gap: 10px;
   padding: 10px 16px 10px 10px;
 }
@@ -440,12 +440,12 @@ em { font-style: italic; color: var(--hydrangea-deep); }
 }
 .hp-float-icon svg { width: 17px; height: 17px; fill: var(--navy); stroke: var(--navy); stroke-width: 1.5; stroke-linejoin: round; }
 .hp-float-legend {
-  bottom: 6px; left: -22px;
-  display: flex; flex-direction: column; gap: 5px;
-  padding: 12px 16px 12px 14px;
+  bottom: 14px; left: -22px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 16px;
   animation-delay: -3.5s;
 }
-.hp-float-title { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-soft); margin-bottom: 2px; }
+.hp-float-title { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-soft); }
 .hp-leg { display: flex; align-items: center; gap: 8px; }
 .hp-float .hp-mark { width: 12px; height: 12px; border-width: 1.5px; }
 
@@ -1704,7 +1704,8 @@ button.legend-item:hover { background: var(--side-soft); }
   .hp-float-auto { padding: 6px 10px 6px 6px; top: 6px; }
   .hp-float-icon { width: 26px; height: 26px; }
   .hp-float-auto small { display: none; }
-  .hp-float-legend { padding: 8px 10px; bottom: 10px; }
+  .hp-float-legend { padding: 7px 10px; bottom: 18px; gap: 10px; }
+  .hero-visual { padding: 50px 0 46px; }
   .hp-float-title { display: none; }
   .nav-inner { padding: 12px 16px; }
   .strip-inner { gap: 20px; }
