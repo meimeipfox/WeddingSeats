@@ -546,6 +546,7 @@ em { font-style: italic; color: var(--hydrangea); }
   gap: 6px;
 }
 .tool-btn:hover { background: rgba(255,255,255,0.2); }
+.tb-icon { flex-shrink: 0; }
 .tool-btn.accent {
   background: var(--hydrangea);
   border-color: var(--hydrangea);
