@@ -1362,17 +1362,67 @@ function renderCoupleModal() {
 
 function renderCouplePreview() {
   const c = coupleDraft;
+  const el = document.getElementById('couple-preview');
   ['a', 'b'].forEach(k => {
     const col = PARTNER_COLORS[c[k].color];
-    const el = document.getElementById('couple-preview');
-    el.style.setProperty(`--prev-${k}`, col.side);
-    el.style.setProperty(`--prev-${k}-edge`, col.edge);
+    el.style.setProperty(`--p${k}`, col.side);
+    el.style.setProperty(`--p${k}-edge`, col.edge);
   });
-  document.getElementById('couple-preview').innerHTML = `
+  const cvd = colorBlindCheck(c.a.color, c.b.color);
+  // group e.g. "red–green (deuteranopia)" + "red–green (protanopia)" → "red–green"
+  const kinds = [...new Set(cvd.map(n => n.split(' ')[0]))];
+  const note = cvd.length
+    ? `<div class="cvd-note">These two colours can look alike to people with ${kinds.join(' or ')} colour blindness. Seat shapes still tell the sides apart, but a more distinct pair is easier for everyone. <button type="button" onclick="suggestSafeColor()">Suggest a safer colour</button></div>`
+    : `<div class="cvd-note ok">✓ These colours stay distinct for the common types of colour blindness.</div>`;
+  el.innerHTML = `
     <span class="prev-label">Guest sides will read:</span>
-    <span class="prev-item"><span class="prev-dot" style="background:var(--prev-a);border-color:var(--prev-a-edge)"></span>${sideLabel('A', c)}</span>
-    <span class="prev-item"><span class="prev-dot" style="background:var(--prev-b);border-color:var(--prev-b-edge)"></span>${sideLabel('B', c)}</span>
-    <span class="prev-item"><span class="prev-dot side-both" style="background:var(--side);border-color:var(--side-edge)"></span>Both sides</span>`;
+    <span class="prev-item"><span class="prev-dot side-a"></span>${sideLabel('A', c)}</span>
+    <span class="prev-item"><span class="prev-dot side-b"></span>${sideLabel('B', c)}</span>
+    <span class="prev-item"><span class="prev-dot side-both"></span>Both sides</span>
+    ${note}`;
+}
+
+// ---- Colour-blind check: simulate deuteranopia / protanopia / tritanopia
+// (Machado et al. 2009 matrices) and compare the two partner colours in CIELAB.
+const CVD_TYPES = {
+  'red–green (deuteranopia)': [[0.367322,0.860646,-0.227968],[0.280085,0.672501,0.047413],[-0.011820,0.042940,0.968881]],
+  'red–green (protanopia)':   [[0.152286,1.052583,-0.204868],[0.114503,0.786281,0.099216],[-0.003882,-0.048116,1.051998]],
+  'blue–yellow (tritanopia)': [[1.255528,-0.076749,-0.178779],[-0.078411,0.930809,0.147602],[0.004733,0.691367,0.303900]],
+};
+function hexToLinear(hex) {
+  return [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+}
+function linearToLab([r, g, b]) {
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+  const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+}
+function cvdDistance(hexA, hexB, m) {
+  const sim = c => m.map(row => Math.min(1, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])));
+  const a = linearToLab(sim(hexToLinear(hexA))), b = linearToLab(sim(hexToLinear(hexB)));
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+// Returns the list of CVD types under which the two colours become hard to tell apart
+function colorBlindCheck(idA, idB) {
+  const A = PARTNER_COLORS[idA].side, B = PARTNER_COLORS[idB].side;
+  return Object.entries(CVD_TYPES).filter(([, m]) => cvdDistance(A, B, m) < 15).map(([name]) => name);
+}
+// Keep partner 1's colour; pick the option for partner 2 that stays most distinct
+function suggestSafeColor() {
+  const a = coupleDraft.a.color;
+  let best = null, bestScore = -1;
+  Object.keys(PARTNER_COLORS).forEach(id => {
+    if (id === a) return;
+    const score = Math.min(...Object.values(CVD_TYPES).map(m => cvdDistance(PARTNER_COLORS[a].side, PARTNER_COLORS[id].side, m)));
+    if (score > bestScore) { bestScore = score; best = id; }
+  });
+  coupleDraft.b.color = best;
+  renderCoupleModal();
 }
 
 function saveCouple() {
