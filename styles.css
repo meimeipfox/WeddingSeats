@@ -332,7 +332,18 @@ em { font-style: italic; color: var(--hydrangea); }
   font-size: 0.85rem;
   opacity: 0.9;
 }
-.strip-icon { font-size: 1rem; }
+.strip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(191,216,210,0.12);   /* sea glass, softened on navy */
+  color: var(--seaglass);
+  flex-shrink: 0;
+}
+.strip-icon svg { width: 18px; height: 18px; }
 
 /* ---- SECTIONS ---- */
 .section { padding: 100px 32px; }
